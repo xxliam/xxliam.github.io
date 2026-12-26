@@ -104,8 +104,6 @@
   const finalBestEl  = document.getElementById('finalBest');
   const nextCanvas = document.getElementById('next');
   const nextCtx    = nextCanvas.getContext('2d');
-  const chainCanvas = document.getElementById('chain');
-  const chainCtx    = chainCanvas.getContext('2d');
   const settingsBtn   = document.getElementById('settingsBtn');
   const settingsModal = document.getElementById('settingsModal');
   const volumeRange   = document.getElementById('volumeRange');
@@ -1814,33 +1812,6 @@
     drawFruit(nextCtx, w / 2, h / 2, r * k, tier, 0, 1);
   }
 
-  /* 面板中的“合成表” */
-  function drawChain() {
-    const cw = chainCanvas.width;
-    const ch = chainCanvas.height;
-    chainCtx.setTransform(1, 0, 0, 1, 0, 0);
-    chainCtx.clearRect(0, 0, cw, ch);
-
-    const slot = cw / FRUITS.length;
-    const r = slot * 0.36;
-    const cy = ch * 0.5;
-
-    for (let i = 0; i < FRUITS.length; i++) {
-      const x = slot * (i + 0.5);
-      drawFruit(chainCtx, x, cy, r, i, 0, 1);
-      if (i < FRUITS.length - 1) {
-        chainCtx.save();
-        chainCtx.globalAlpha = 0.45;
-        chainCtx.fillStyle = '#b08a68';
-        chainCtx.font = '600 ' + Math.round(ch * 0.2) + 'px system-ui, sans-serif';
-        chainCtx.textAlign = 'center';
-        chainCtx.textBaseline = 'middle';
-        chainCtx.fillText('›', x + slot * 0.5, cy);
-        chainCtx.restore();
-      }
-    }
-  }
-
   /* ---------------------------------------------------------
    *  主循环
    * ------------------------------------------------------- */
@@ -2119,7 +2090,6 @@
 
   function refreshPreviews() {
     drawNext();
-    drawChain();
   }
 
   /* ---------------------------------------------------------
@@ -2141,7 +2111,6 @@
     if (reviveBtn) reviveBtn.addEventListener('click', revive);
     if (giveUpBtn) giveUpBtn.addEventListener('click', settle);
 
-    drawChain();
     reset();
     loadBlur();             // 占位图是内联的，几乎立刻可用
     loadSprites();          // 贴图异步到位，到了会自动重画预览
