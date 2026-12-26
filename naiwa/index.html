@@ -12,7 +12,7 @@
 <!-- ↓ Monetag 站点验证：把后台给的 meta 标签粘在下面这一行 ↓ -->
 
 <title>合成大奶娃</title>
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 
@@ -33,6 +33,11 @@
     <!-- 不屈：免费复活护盾 -->
     <div class="shield-chip" id="shieldBadge" hidden>
       <span aria-hidden="true">🛡</span><span id="shieldCount">×1</span>
+    </div>
+
+    <!-- 暴击：保留的必暴次数 -->
+    <div class="crit-chip" id="critBadge" hidden>
+      <span aria-hidden="true">💥</span><span id="critCount">×1</span>
     </div>
 
     <!-- 选卡 / 触发时的即时横幅 -->
@@ -243,7 +248,7 @@
 <script src="assets/fruits/parts.js"></script>
 <!-- 极模糊占位图（内联 data URL，由 tools/make_blur.py 产出）：贴图没到位时先画它 -->
 <script src="assets/fruits/blur.js"></script>
-<script src="game.js?v=8"></script>
+<script src="game.js?v=9"></script>
 <!-- 作者简介 -->
 <script src="about.js"></script>
 </body>

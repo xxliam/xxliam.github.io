@@ -1192,6 +1192,30 @@ body {
 
 .shield-chip.pop { animation: revivePop .5s cubic-bezier(.2, .9, .3, 1.5); }
 
+/* ---- 暴击徽章（护盾下方） ---- */
+.crit-chip {
+  position: absolute;
+  left: 10px;
+  top: 78px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.4;
+  color: #fff;
+  background: linear-gradient(135deg, #ff8a4c, #e5322d);
+  box-shadow: 0 3px 10px rgba(200, 50, 30, .4), inset 0 1px 0 rgba(255, 255, 255, .45);
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.crit-chip.pop { animation: revivePop .5s cubic-bezier(.2, .9, .3, 1.5); }
+
 /* ---- 选卡 / 触发时的即时横幅 ---- */
 /* 窄条单行：尽量不挡棋盘中央的「待投放」预览球 */
 .buff-toast {
