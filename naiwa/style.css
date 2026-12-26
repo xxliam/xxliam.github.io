@@ -1049,10 +1049,23 @@ body {
   background: #fffdf8;
   box-shadow: 0 4px 12px rgba(140, 96, 56, .10);
   cursor: pointer;
-  transition: transform .12s ease, box-shadow .12s ease;
+  transition: transform .12s ease, box-shadow .12s ease, opacity .15s ease;
 }
 
 .buff-card:hover { transform: translateY(-2px); box-shadow: 0 10px 22px rgba(140, 96, 56, .20); }
+
+/* 选中瞬间：点中的卡亮起，其余变淡（保持 160ms 再收起弹窗） */
+.buff-cards.picking .buff-card.is-dim { opacity: .42; }
+.buff-card.is-picked {
+  transform: translateY(-3px) scale(1.03);
+  box-shadow: 0 0 0 4px rgba(255, 107, 107, .45), 0 14px 28px rgba(140, 96, 56, .28);
+}
+.buff-card.rar-r.is-picked {
+  box-shadow: 0 0 0 4px rgba(59, 150, 214, .5), 0 14px 28px rgba(40, 110, 160, .26);
+}
+.buff-card.rar-e.is-picked {
+  box-shadow: 0 0 0 4px rgba(226, 149, 31, .55), 0 14px 28px rgba(160, 100, 10, .26);
+}
 .buff-card:active { transform: translateY(0) scale(.985); }
 
 .buff-card.rar-r {
@@ -1175,4 +1188,72 @@ body {
   .chain-note { display: none; }
 
   .tips { line-height: 1.55; }
+}
+
+/* ---- 不屈护盾徽章（浮在棋盘左上角，复活币下方） ---- */
+.shield-chip {
+  position: absolute;
+  left: 10px;
+  top: 44px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.4;
+  color: #0d4a86;
+  background: linear-gradient(135deg, #d6efff, #86c7ff);
+  box-shadow: 0 3px 10px rgba(30, 110, 180, .35), inset 0 1px 0 rgba(255, 255, 255, .75);
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.shield-chip.pop { animation: revivePop .5s cubic-bezier(.2, .9, .3, 1.5); }
+
+/* ---- 选卡 / 触发时的即时横幅 ---- */
+/* 窄条单行：尽量不挡棋盘中央的「待投放」预览球 */
+.buff-toast {
+  position: absolute;
+  left: 50%;
+  top: 6px;
+  z-index: 4;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 1px 8px;
+  max-width: 94%;
+  padding: 5px 12px;
+  border-radius: 12px;
+  text-align: center;
+  color: #fff;
+  background: rgba(74, 51, 37, .92);
+  box-shadow: 0 8px 22px rgba(60, 32, 12, .3);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, -10px);
+  transition: opacity .18s ease, transform .18s ease;
+}
+
+.buff-toast.show { opacity: 1; transform: translate(-50%, 0); }
+.buff-toast.rar-r { background: linear-gradient(135deg, #3a8fca, #1f6398); }
+.buff-toast.rar-e { background: linear-gradient(135deg, #d99422, #a05f00); }
+
+.buff-toast-name {
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.buff-toast-desc {
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  opacity: .94;
 }
