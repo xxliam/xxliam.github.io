@@ -398,7 +398,11 @@
     mergeFlat: 0,          // 每次合成额外加分（幸运金币）
     v8Bonus: 0,            // 合成奶蛙 v8 及以上额外加分（天降大奶蛙）
     tidyBonus: 0,          // 每次选卡清理时每颗额外加分（黑洞）
-    megaRain: false        // 奶蛙雨：每次选卡再落一颗 v4
+    megaRain: false,       // 奶蛙雨：每次选卡再落一颗 v4
+    pickBonus: 0,          // 分红：每次选卡额外加分
+    v6Bonus: 0,            // 合成奶蛙 v6 及以上额外加分（大进化）
+    topBonus: 0,           // 合成奶蛙 v10 及以上额外加分（克隆）
+    dice: false            // 命运骰子：每次选卡再掷一次
   };
 
   /* ---------------------------------------------------------
@@ -719,7 +723,9 @@
         if (state.highTierBonus && nt >= 5) baseGain *= 1.5;   // 奶蛙 v6 = 索引 5
         /* 幸运金币 / 天降大奶蛙：固定加分 */
         baseGain += state.mergeFlat;
+        if (nt >= 5) baseGain += state.v6Bonus;                // 奶蛙 v6 = 索引 5
         if (nt >= 7) baseGain += state.v8Bonus;                // 奶蛙 v8 = 索引 7
+        if (nt >= 9) baseGain += state.topBonus;               // 奶蛙 v10 = 索引 9
         /* 暴击：优先消耗保留的必暴次数，否则按概率自发触发，得分 ×4 */
         let crit = false;
         if (state.critCharges > 0) {
@@ -938,6 +944,30 @@
         Sound.bonus();
       } },
 
+    { id: 'dividend', name: '分红', rarity: 'c', max: 2,
+      desc: '+40 分', extra: '每次选卡额外 +15 分',
+      apply() {
+        addScore(40, W / 2, 260, '+40', true);
+        state.pickBonus += 15;
+        state.flash = Math.max(state.flash, 0.4);
+        Sound.bonus();
+      } },
+
+    { id: 'magnet', name: '磁力聚拢', rarity: 'c', max: 2,
+      desc: '把全场奶蛙向中间吸拢（可能连锁合成）', extra: '每次合成额外 +1 分',
+      apply() {
+        for (let i = 0; i < state.balls.length; i++) {
+          const b = state.balls[i];
+          if (b.dead) continue;
+          b.vx += (W / 2 - b.x) * 2.0;
+          b.vy -= 60;
+        }
+        state.shake = Math.max(state.shake, 0.55);
+        state.flash = Math.max(state.flash, 0.45);
+        state.mergeFlat += 1;
+        Sound.bonus();
+      } },
+
     /* —— 稀有 —— */
     { id: 'god_favor', name: '神之眷顾', rarity: 'r', max: 2,
       desc: '落下一颗 奶蛙 v6', extra: '双神奶蛙 +300 分，并额外 +1 枚复活币',
@@ -1007,6 +1037,59 @@
         Sound.bonus();
       } },
 
+    { id: 'evolve', name: '大进化', rarity: 'r', max: 1,
+      desc: '场上所有 奶蛙 v1/v2 各升 1 级', extra: '合成奶蛙 v6 及以上额外 +10 分',
+      apply() {
+        const picks = state.balls.filter((b) => !b.dead && b.tier <= 1);
+        let count = 0;
+        for (let k = 0; k < picks.length; k++) {
+          const b = picks[k];
+          const idx = state.balls.indexOf(b);
+          if (idx < 0) continue;
+          const nt = b.tier + 1;
+          state.balls.splice(idx, 1);
+          const nr = FRUITS[nt].r;
+          const nb = makeBall(clamp(b.x, WALL + nr, W - WALL - nr), Math.min(b.y, H - WALL - nr), nt, b.vx * 0.5, b.vy * 0.5 - 120);
+          nb.landed = true;
+          nb.popAt = performance.now();
+          state.balls.push(nb);
+          burst(b.x, b.y, nt, 12, 220);
+          count++;
+        }
+        if (count) {
+          state.flash = Math.max(state.flash, 0.7);
+          state.shake = Math.max(state.shake, 0.5);
+          Sound.bonus();
+        } else {
+          dropBonusBall(W / 2, 2);       /* 场上没有 v1/v2 时改落一颗 奶蛙 v3 */
+        }
+        state.v6Bonus = 10;
+      } },
+
+    { id: 'clone', name: '克隆', rarity: 'r', max: 1,
+      desc: '复制场上最大的一颗，再落下一颗同款', extra: '合成奶蛙 v10 及以上额外 +30 分',
+      apply() {
+        let top = null;
+        for (let i = 0; i < state.balls.length; i++) {
+          const b = state.balls[i];
+          if (b.dead) continue;
+          if (!top || b.r > top.r) top = b;
+        }
+        if (top) dropBonusBall(top.x, top.tier);
+        else dropBonusBall(W / 2, 4);
+        state.topBonus = 30;
+        state.shake = Math.max(state.shake, 0.6);
+        state.flash = Math.max(state.flash, 0.55);
+        Sound.bonus();
+      } },
+
+    { id: 'dice', name: '命运骰子', rarity: 'r', max: 1,
+      desc: '掷骰子：随机 +100 ~ 500 分', extra: '每次选卡再掷 1 次（+30 ~ 150 分）',
+      apply() {
+        state.dice = true;
+        rollDice(false);
+      } },
+
     /* —— 史诗 —— */
     { id: 'undying', name: '不屈', rarity: 'e', max: 1,
       desc: '清掉警戒线以上的奶蛙，获得 🛡 护盾', extra: '越线时自动免费复活 1 次',
@@ -1057,6 +1140,40 @@
         state.flash = Math.max(state.flash, 0.7);
         burst(W / 2, 260, 4, 26, 320);
         Sound.bonus();
+      } },
+
+    { id: 'nuke', name: '清场核爆', rarity: 'e', max: 1,
+      desc: '清掉除最大 3 颗外的全部奶蛙，每颗 +8 分',
+      apply() {
+        const live = state.balls.filter((b) => !b.dead);
+        live.sort((a, b) => b.r - a.r);
+        const keep = live.slice(0, 3);
+        let cleared = 0;
+        for (let i = state.balls.length - 1; i >= 0; i--) {
+          const b = state.balls[i];
+          if (b.dead) continue;
+          if (keep.indexOf(b) >= 0) continue;
+          burst(b.x, b.y, b.tier, 12, 240);
+          state.balls.splice(i, 1);
+          cleared++;
+        }
+        const gain = cleared > 0 ? cleared * 8 : 50;
+        addScore(gain, W / 2, 320, '+' + gain);
+        state.shake = Math.max(state.shake, 1.0);
+        state.flash = Math.max(state.flash, 1.0);
+        state.freeze = Math.max(state.freeze, FREEZE_MS / 1000);
+        Sound.bonus();
+      } },
+
+    { id: 'twin_god', name: '双子神降', rarity: 'e', max: 1,
+      desc: '空投一对 奶蛙 v8（震屏）', extra: '双神奶蛙额外 +1 枚复活币',
+      apply() {
+        dropBonusBall(W / 2 - 95, 7);
+        dropBonusBall(W / 2 + 95, 7);
+        state.godReviveBonus += 1;
+        state.shake = Math.max(state.shake, 0.85);
+        state.flash = Math.max(state.flash, 0.7);
+        Sound.bonus();
       } }
   ];
 
@@ -1072,8 +1189,21 @@
   /* 立刻在棋盘顶部放下一颗（选卡瞬间就能看见，恢复后自然落下） */
   function dropBonusBall(x, tier) {
     const [lo, hi] = aimLimit(tier);
-    state.balls.push(makeBall(clamp(x, lo, hi), DROP_Y, tier, 0, 130));
+    const y = Math.max(DROP_Y, FRUITS[tier].r + 6);   /* 大球贴顶放，避免上半截被裁掉 */
+    state.balls.push(makeBall(clamp(x, lo, hi), y, tier, 0, 130));
     Sound.drop();
+  }
+
+  /* 命运骰子：1–6 点对应不同分数（small=true 为选卡附带的小骰） */
+  function rollDice(small) {
+    const pips = 1 + Math.floor(Math.random() * 6);
+    const table = small ? [30, 50, 70, 90, 110, 150] : [100, 150, 200, 250, 300, 500];
+    const gain = table[pips - 1];
+    addScore(gain, W / 2, 300, '🎲 ' + pips + ' 点 +' + gain, true);
+    state.flash = Math.max(state.flash, small ? 0.35 : 0.6);
+    state.shake = Math.max(state.shake, small ? 0.3 : 0.7);
+    Sound.bonus();
+    return gain;
   }
 
   /* 清掉警戒线以上的奶蛙，并把越线计时清零 */
@@ -1376,6 +1506,12 @@
     if (state.megaRain && card.id !== 'mega_rain') {
       dropBonusBall(80 + Math.random() * 260, 3);
     }
+    /* 分红：之后每次选卡固定加分 */
+    if (state.pickBonus > 0) {
+      addScore(state.pickBonus, W / 2, 330, '+' + state.pickBonus, true);
+    }
+    /* 命运骰子：之后每次选卡再掷一次小骰 */
+    if (state.dice && card.id !== 'dice') rollDice(true);
     state.buffs[card.id] = ownedStacks(card.id) + 1;
     card.apply();
     paintBuffs();
@@ -1624,6 +1760,10 @@
     state.v8Bonus = 0;
     state.tidyBonus = 0;
     state.megaRain = false;
+    state.pickBonus = 0;
+    state.v6Bonus = 0;
+    state.topBonus = 0;
+    state.dice = false;
     hideToast();
     paintShield(false);
     paintCrit(false);
@@ -2276,6 +2416,6 @@
                      CARDS, cardThreshold, queueCards, drawCards, openCardPick, closeCardPick,
                      pickCard: onPickCard, skipCard: onSkipCard, paintBuffs, tidyBoard,
                      applyCard, clearSmallest, clearAboveDanger, upgradeBalls, dropBonusBall,
-                     paintShield, queueAirdrop, showToast, paintCrit,
+                     paintShield, queueAirdrop, showToast, paintCrit, rollDice,
                      blurReady: () => !!blurImg };
 })();
