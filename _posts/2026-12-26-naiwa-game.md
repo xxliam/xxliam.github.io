@@ -4,8 +4,8 @@ layout: post
 title: 合成大奶娃：小站上线了一款奶蛙小游戏
 subtitle: 从奶蛙 v1 到神奶蛙，打开网页就能玩
 description: 小站新上线「合成大奶娃」：一款零依赖的纯前端合成小游戏，11 个等级、自研物理、支持手机，点开就能玩。
-image: https://xxliam.github.io/assets/img/uploads/naiwa-game.jpg
-optimized_image: https://xxliam.github.io/assets/img/uploads/naiwa-game.jpg
+image: https://xxliam.github.io/assets/img/uploads/naiwa-tujian.png
+optimized_image: https://xxliam.github.io/assets/img/uploads/naiwa-tujian.png
 category: life
 tags:
   - game
