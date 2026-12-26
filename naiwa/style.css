@@ -562,6 +562,122 @@ body {
   color: var(--ink-soft);
 }
 
+/* ---------------- 设置弹窗 ---------------- */
+
+.modal-card.settings-card {
+  width: min(400px, 100%);
+}
+
+.settings-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 2px 2px;
+}
+
+.setting-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.setting-label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.setting-label label {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.setting-desc {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.setting-value {
+  flex: 0 0 auto;
+  min-width: 48px;
+  font-size: 17px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--brand-dark);
+}
+
+.volume-range {
+  --fill: 100%;
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 30px;
+  margin: 2px 0 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.volume-range:focus { outline: none; }
+.volume-range:focus-visible {
+  outline: 2px solid rgba(255, 107, 107, .5);
+  outline-offset: 4px;
+  border-radius: 12px;
+}
+
+.volume-range::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(to right,
+    var(--brand) 0, var(--brand) var(--fill),
+    #ffe3d8 var(--fill), #ffe3d8 100%);
+}
+
+.volume-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  margin-top: -8px;
+  border-radius: 50%;
+  background: #fff;
+  border: 3px solid var(--brand);
+  box-shadow: 0 3px 8px rgba(140, 96, 56, .28);
+}
+
+.volume-range::-moz-range-track {
+  height: 8px;
+  border-radius: 999px;
+  background: #ffe3d8;
+}
+
+.volume-range::-moz-range-progress {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--brand);
+}
+
+.volume-range::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  border: 3px solid var(--brand);
+  box-shadow: 0 3px 8px rgba(140, 96, 56, .28);
+}
+
+.volume-scale {
+  display: flex;
+  justify-content: space-between;
+  margin-top: -4px;
+  padding: 0 2px;
+  font-size: 10.5px;
+  color: var(--ink-soft);
+}
+
 /* ---------------- 参数提示 ---------------- */
 
 .tips {
@@ -670,15 +786,15 @@ body {
 
   /* 手机上「作者 / 音效」只留图标，把横向空间让给分数 */
   #aboutBtn .lbl,
-  #soundBtn .lbl { display: none; }
+  #settingsBtn .lbl { display: none; }
 
-  #aboutBtn, #soundBtn {
+  #aboutBtn, #settingsBtn {
     min-width: 46px;
     padding: 0 10px;
     font-size: 17px;
   }
 
-  #aboutBtn .ico, #soundBtn .ico { margin-right: 0; }
+  #aboutBtn .ico, #settingsBtn .ico { margin-right: 0; }
 
   /* ---- 结束弹窗 ---- */
   .overlay { padding: 14px; }
@@ -747,14 +863,14 @@ body {
 
   .btn { min-height: 44px; padding: 0 10px; font-size: 13px; }
 
-  #aboutBtn, #soundBtn { min-width: 42px; font-size: 16px; }
+  #aboutBtn, #settingsBtn { min-width: 42px; font-size: 16px; }
 }
 
 /* 顶部信息条在横屏下是竖排的，恢复成图标 + 文字 */
 @media (max-width: 860px) and (orientation: landscape) {
-  #aboutBtn, #soundBtn { min-width: 0; padding: 0 10px; font-size: 13px; }
-  #aboutBtn .lbl, #soundBtn .lbl { display: inline; }
-  #aboutBtn .ico, #soundBtn .ico { margin-right: 4px; }
+  #aboutBtn, #settingsBtn { min-width: 0; padding: 0 10px; font-size: 13px; }
+  #aboutBtn .lbl, #settingsBtn .lbl { display: inline; }
+  #aboutBtn .ico, #settingsBtn .ico { margin-right: 4px; }
 }
 
 /* 很矮的横屏（手机横过来且高度不足 430px）：进一步压缩 */

@@ -83,7 +83,8 @@
   const SPAWN_WEIGHTS = [0.28, 0.24, 0.20, 0.16, 0.12];
 
   const BEST_KEY = 'danaiwa.best.v1';
-  const MUTE_KEY = 'danaiwa.mute.v1';
+  const MUTE_KEY = 'danaiwa.mute.v1';       /* 旧版静音开关，仅用于兼容读取 */
+  const VOLUME_KEY = 'danaiwa.volume.v1';   /* 音效音量 0–1 */
 
   /* ---------------------------------------------------------
    *  DOM
@@ -100,7 +101,10 @@
   const nextCtx    = nextCanvas.getContext('2d');
   const chainCanvas = document.getElementById('chain');
   const chainCtx    = chainCanvas.getContext('2d');
-  const soundBtn   = document.getElementById('soundBtn');
+  const settingsBtn   = document.getElementById('settingsBtn');
+  const settingsModal = document.getElementById('settingsModal');
+  const volumeRange   = document.getElementById('volumeRange');
+  const volumeValue   = document.getElementById('volumeValue');
   const resetBtn   = document.getElementById('resetBtn');
   const restartBtn = document.getElementById('restartBtn');
   const overlayEl     = document.getElementById('overlay');
@@ -149,7 +153,16 @@
 
   const Sound = {
     ctx: null,
-    muted: localStorage.getItem(MUTE_KEY) === '1',
+    master: null,
+    volume: (() => {
+      const raw = localStorage.getItem(VOLUME_KEY);
+      if (raw !== null) {
+        const n = parseFloat(raw);
+        if (isFinite(n)) return Math.max(0, Math.min(1, n));
+      }
+      /* 兼容旧版静音开关：之前静音的用户升级后默认音量为 0，可拖滑条恢复 */
+      return localStorage.getItem(MUTE_KEY) === '1' ? 0 : 1;
+    })(),
 
     ensure() {
       if (this.ctx) return this.ctx;
@@ -159,8 +172,26 @@
       return this.ctx;
     },
 
+    /* 主音量节点：所有音效先汇到这里，再到扬声器 */
+    masterGain(c) {
+      if (this.master && this.master.context === c) return this.master;
+      const g = c.createGain();
+      g.gain.value = this.volume;
+      g.connect(c.destination);
+      this.master = g;
+      return g;
+    },
+
+    setVolume(v) {
+      this.volume = Math.max(0, Math.min(1, v));
+      const c = this.ctx;
+      if (!c) return;
+      const g = this.masterGain(c);
+      g.gain.setTargetAtTime(this.volume, c.currentTime, 0.01);
+    },
+
     tone(freq, freq2, dur, vol, type) {
-      if (this.muted) return;
+      if (this.volume <= 0) return;
       const c = this.ensure();
       if (!c) return;
       if (c.state === 'suspended') c.resume();
@@ -176,7 +207,7 @@
       gain.gain.exponentialRampToValueAtTime(vol, t + 0.012);
       gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
       osc.connect(gain);
-      gain.connect(c.destination);
+      gain.connect(this.masterGain(c));
       osc.start(t);
       osc.stop(t + dur + 0.02);
     },
@@ -192,9 +223,9 @@
     bonus()  { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => this.tone(f, f, 0.22, 0.12, 'triangle'), i * 90)); }
   };
 
-  /* 手机上的轻微震动反馈（跟着静音开关走；不支持的浏览器自动忽略） */
+  /* 手机上的轻微震动反馈（音量为 0 时关闭；不支持的浏览器自动忽略） */
   function haptic(ms) {
-    if (Sound.muted) return;
+    if (Sound.volume <= 0) return;
     if (navigator.vibrate) {
       try { navigator.vibrate(ms); } catch (e) { /* 忽略 */ }
     }
@@ -1251,6 +1282,7 @@
 
   window.addEventListener('keydown', (e) => {
     if (isTyping(e)) return;
+    if (document.querySelector('.modal.show')) return;   /* 作者/设置弹窗打开时不响应游戏按键 */
 
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
       state.aimX = clamp(state.aimX - 14, WALL, W);
@@ -1267,21 +1299,63 @@
     }
   });
 
-  /* 音效按钮里是 <span class="ico"> + <span class="lbl">，只改这两块文字 */
-  function paintSoundBtn() {
-    const ico = soundBtn.querySelector('.ico');
-    const lbl = soundBtn.querySelector('.lbl');
-    if (ico) ico.textContent = Sound.muted ? '🔇' : '🔊';
-    if (lbl) lbl.textContent = Sound.muted ? '音效关' : '音效开';
-    soundBtn.setAttribute('aria-pressed', String(!Sound.muted));
+  /* ---------------------------------------------------------
+   *  设置弹窗（音量滑条）
+   * ------------------------------------------------------- */
+
+  function paintVolume() {
+    const pct = Math.round(Sound.volume * 100);
+    if (volumeRange) {
+      volumeRange.value = String(pct);
+      volumeRange.style.setProperty('--fill', pct + '%');
+      volumeRange.setAttribute('aria-valuetext', pct + '%');
+    }
+    if (volumeValue) volumeValue.textContent = pct + '%';
   }
 
-  soundBtn.addEventListener('click', () => {
-    Sound.muted = !Sound.muted;
-    localStorage.setItem(MUTE_KEY, Sound.muted ? '1' : '0');
-    paintSoundBtn();
-    if (!Sound.muted) Sound.merge(1);
+  function openSettings() {
+    if (!settingsModal) return;
+    paintVolume();
+    settingsModal.classList.add('show');
+    settingsModal.setAttribute('aria-hidden', 'false');
+  }
+
+  function closeSettings() {
+    if (!settingsModal) return;
+    settingsModal.classList.remove('show');
+    settingsModal.setAttribute('aria-hidden', 'true');
+  }
+
+  function saveVolume() {
+    try {
+      localStorage.setItem(VOLUME_KEY, String(Sound.volume));
+      localStorage.removeItem(MUTE_KEY);
+    } catch (e) { /* 隐私模式下忽略 */ }
+  }
+
+  if (settingsBtn) settingsBtn.addEventListener('click', openSettings);
+  if (volumeRange) {
+    volumeRange.addEventListener('input', () => {
+      Sound.setVolume(parseInt(volumeRange.value, 10) / 100);
+      paintVolume();
+    });
+    volumeRange.addEventListener('change', () => {
+      saveVolume();
+      if (Sound.volume > 0) Sound.merge(1);   /* 松手试听一下 */
+    });
+  }
+  if (settingsModal) {
+    settingsModal.addEventListener('click', (e) => { if (e.target === settingsModal) closeSettings(); });
+    ['settingsClose', 'settingsOk'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('click', closeSettings);
+    });
+  }
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && settingsModal && settingsModal.classList.contains('show')) closeSettings();
   });
+
+  paintVolume();   /* 首次同步滑条位置与百分比 */
 
   resetBtn.addEventListener('click', reset);
   restartBtn.addEventListener('click', reset);
@@ -1361,7 +1435,7 @@
     window.addEventListener('resize', resizeCanvas);
     window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 120));
 
-    paintSoundBtn();
+    paintVolume();
 
     /* 越线那一屏的两个按钮 */
     if (reviveBtn) reviveBtn.addEventListener('click', revive);

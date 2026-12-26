@@ -98,8 +98,8 @@
       <button class="btn btn-wide" id="aboutBtn" type="button">
         <span class="ico">👥</span><span class="lbl">作者</span>
       </button>
-      <button class="btn" id="soundBtn" type="button" aria-pressed="true">
-        <span class="ico">🔊</span><span class="lbl">音效开</span>
+      <button class="btn" id="settingsBtn" type="button" aria-haspopup="dialog" aria-controls="settingsModal">
+        <span class="ico">⚙️</span><span class="lbl">设置</span>
       </button>
       <button class="btn btn-primary" id="resetBtn" type="button" title="重新开始">
         <span class="ico">↻</span><span class="lbl">重开</span>
@@ -155,6 +155,32 @@
     <footer class="modal-foot">
       <span class="about-foot-note">感谢原作与每一位玩家 ❤️</span>
       <button class="btn" id="aboutOk" type="button">关闭</button>
+    </footer>
+  </div>
+</div>
+
+<!-- ===== 设置弹窗 ===== -->
+<div class="modal" id="settingsModal" aria-hidden="true" role="dialog" aria-labelledby="settingsTitle">
+  <div class="modal-card settings-card">
+    <header class="modal-head">
+      <h2 id="settingsTitle">⚙️ 设置</h2>
+      <button class="icon-btn" id="settingsClose" type="button" aria-label="关闭">✕</button>
+    </header>
+    <div class="settings-body">
+      <div class="setting-row">
+        <div class="setting-label">
+          <label for="volumeRange">音效音量</label>
+          <span class="setting-desc">拖动滑块调节，拉到最左边即静音</span>
+        </div>
+        <span class="setting-value" id="volumeValue">100%</span>
+      </div>
+      <input class="volume-range" id="volumeRange" type="range" min="0" max="100" step="1" value="100"
+             aria-label="音效音量" aria-valuetext="100%">
+      <div class="volume-scale" aria-hidden="true"><span>0</span><span>50</span><span>100</span></div>
+    </div>
+    <footer class="modal-foot">
+      <span class="about-foot-note">松手自动保存</span>
+      <button class="btn" id="settingsOk" type="button">完成</button>
     </footer>
   </div>
 </div>
