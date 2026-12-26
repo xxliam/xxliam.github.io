@@ -53,16 +53,8 @@
           <p class="dialog-score">本局得分 <strong id="finalScore">0</strong></p>
           <p class="dialog-best">最高分 <span id="finalBest">0</span></p>
 
-          <div class="submit-box" id="submitBox">
-            <p class="submit-msg" id="submitMsg">正在结算…</p>
-            <p class="my-name">昵称：<strong id="myNameLabel">默认用户</strong>
-              <button class="link-btn" id="editNameBtn" type="button">改昵称</button>
-            </p>
-            <button class="btn" id="submitBtn" type="button" hidden>重试提交</button>
-          </div>
-
           <div class="dialog-actions">
-            <button class="btn" id="boardBtn2" type="button">🏆 排行榜</button>
+            <button class="btn" id="aboutBtn2" type="button">👥 作者</button>
             <button class="btn btn-primary" id="restartBtn" type="button">再来一局</button>
           </div>
           <p class="dialog-hint">按 R 键也可重新开始</p>
@@ -103,8 +95,8 @@
     </div>
 
     <div class="actions">
-      <button class="btn btn-wide" id="boardBtn" type="button">
-        <span class="ico">🏆</span><span class="lbl">排行榜</span>
+      <button class="btn btn-wide" id="aboutBtn" type="button">
+        <span class="ico">👥</span><span class="lbl">作者</span>
       </button>
       <button class="btn" id="soundBtn" type="button" aria-pressed="true">
         <span class="ico">🔊</span><span class="lbl">音效开</span>
@@ -124,22 +116,45 @@
 
 </main>
 
-<!-- ===== 排行榜弹窗 ===== -->
-<div class="modal" id="boardModal" aria-hidden="true" role="dialog" aria-label="排行榜">
-  <div class="modal-card">
+<!-- ===== 作者简介弹窗 ===== -->
+<div class="modal" id="aboutModal" aria-hidden="true" role="dialog" aria-labelledby="aboutTitle">
+  <div class="modal-card about-card">
     <header class="modal-head">
-      <h2>🏆 最近高手榜</h2>
-      <button class="icon-btn" id="boardClose" type="button" aria-label="关闭">✕</button>
+      <h2 id="aboutTitle">📖 作者简介</h2>
+      <button class="icon-btn" id="aboutClose" type="button" aria-label="关闭">✕</button>
     </header>
-    <div class="nick-row">
-      <label class="nick-label" for="nickInput">我的昵称</label>
-      <input class="nick-input" id="nickInput" type="text" maxlength="12"
-             placeholder="默认用户" autocomplete="nickname" enterkeyhint="done">
+    <div class="about-body">
+      <section class="author-card original">
+        <img class="author-avatar" src="assets/authors/yhsome.png" width="56" height="56"
+             alt="YHSome 的头像" loading="lazy" decoding="async">
+        <div class="author-info">
+          <h3 class="author-head"><span class="author-name">YHSome</span><span class="author-tag">原作者</span></h3>
+          <p class="author-bio">《合成大奶娃》（BigNaiWa）的原作者。用纯 HTML / CSS / JavaScript 写成了这款小游戏：自研 PBD 物理引擎、按贴图轮廓生成的碰撞箱，零依赖、零构建。</p>
+          <p class="author-links">
+            <a href="https://github.com/YHSome" target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a href="https://yhsome.github.io/" target="_blank" rel="noopener noreferrer">个人站</a>
+            <a href="https://github.com/YHSome/BigNaiWa" target="_blank" rel="noopener noreferrer">原仓库</a>
+          </p>
+        </div>
+      </section>
+      <section class="author-card adapt">
+        <img class="author-avatar" src="assets/authors/xxliam.png" width="56" height="56"
+             alt="xxliam 的头像" loading="lazy" decoding="async">
+        <div class="author-info">
+          <h3 class="author-head"><span class="author-name">xxliam（下誸liam）</span><span class="author-tag">改编者</span></h3>
+          <p class="author-bio">个人站「XXliam的小站」站长，也是本站 /naiwa/ 改编版的维护者：把等级改名为奶蛙 v1–v10、神奶蛙，移除了赞助二维码与排行榜，并把游戏搬到了这里。</p>
+          <p class="author-links">
+            <a href="https://github.com/xxliam" target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a href="https://xxliam.github.io/" target="_blank" rel="noopener noreferrer">个人站</a>
+            <a href="https://xxliam.github.io/naiwa/" target="_blank" rel="noopener noreferrer">本站游戏</a>
+          </p>
+        </div>
+      </section>
+      <p class="about-note">本页面为学习娱乐用途的改编版，原作及素材版权归原作者 YHSome 所有。<a href="https://yhsome.github.io/BigNaiWa/" target="_blank" rel="noopener noreferrer">去玩原版 ↗</a></p>
     </div>
-    <div class="board-list" id="boardList"></div>
     <footer class="modal-foot">
-      <span class="board-note">只取最近 20 次提交，成绩会被后来的人挤下去</span>
-      <button class="btn" id="boardRefresh" type="button">刷新</button>
+      <span class="about-foot-note">感谢原作与每一位玩家 ❤️</span>
+      <button class="btn" id="aboutOk" type="button">关闭</button>
     </footer>
   </div>
 </div>
@@ -149,7 +164,7 @@
 <!-- 极模糊占位图（内联 data URL，由 tools/make_blur.py 产出）：贴图没到位时先画它 -->
 <script src="assets/fruits/blur.js"></script>
 <script src="game.js"></script>
-<!-- 排行榜 -->
-<script src="leaderboard.min.js"></script>
+<!-- 作者简介 -->
+<script src="about.js"></script>
 </body>
 </html>
