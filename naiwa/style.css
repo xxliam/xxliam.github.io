@@ -921,7 +921,7 @@ body {
   border: 0;
   background: transparent;
   opacity: 0.01;
-  pointer-events: auto;
+  /* 不要写 pointer-events: auto！隐藏的遮罩/弹窗靠继承 none 让里面的 switch 不挡棋盘 */
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
