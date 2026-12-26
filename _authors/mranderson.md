@@ -8,7 +8,7 @@ bio: Bulletproof hacker passionate about leather clothes.
 github_username: xxliam
 facebook_username: facebook_username
 twitter_username: twitter_username
-instagram_username: XiaxianLiam
+instagram_username: ayaka.xoox
 linkedin_username: linkedin_username
 medium_username: medium_username
 ---
