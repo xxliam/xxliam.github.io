@@ -12,7 +12,7 @@
 <!-- ↓ Monetag 站点验证：把后台给的 meta 标签粘在下面这一行 ↓ -->
 
 <title>合成大奶娃</title>
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 
@@ -52,6 +52,11 @@
           <h2 id="overTitle">游戏结束</h2>
           <p class="dialog-score">本局得分 <strong id="finalScore">0</strong></p>
           <p class="dialog-best">最高分 <span id="finalBest">0</span></p>
+
+          <div class="over-buffs" id="overBuffs" hidden>
+            <span class="over-buffs-title">本局增强</span>
+            <div class="buff-chips" id="overBuffChips"></div>
+          </div>
 
           <div class="dialog-actions">
             <button class="btn" id="aboutBtn2" type="button">👥 作者</button>
@@ -94,6 +99,11 @@
       <p class="chain-note">✨ 两个神奶蛙撞在一起会一起炸掉，换 <strong>500 分</strong> + <strong>一枚复活币</strong></p>
     </div>
 
+    <div class="buff-box" id="buffBox" hidden>
+      <span class="box-label">本局增强</span>
+      <div class="buff-chips" id="buffChips"></div>
+    </div>
+
     <div class="actions">
       <button class="btn btn-wide" id="aboutBtn" type="button">
         <span class="ico">👥</span><span class="lbl">作者</span>
@@ -107,9 +117,8 @@
     </div>
 
     <p class="tips">
-      鼠标：移动瞄准、点击投放；触屏：拖动瞄准、松手投放。<br>
-      ← → 微调位置，空格投放，R 重开。<br>
-      每 <strong>2000 分</strong>攒一枚<strong>复活币</strong>，只在本局有效。
+      移动瞄准 · 点击 / 松手投放 · ←→ 微调 · 空格投放 · R 重开<br>
+      每达分数弹出<strong>三选一增强</strong>（可跳过 +80 分）· 每 <strong>2000 分</strong>一枚<strong>复活币</strong>
     </p>
 
   </aside>
@@ -185,11 +194,51 @@
   </div>
 </div>
 
+<!-- ===== 增强卡牌弹窗（三选一） ===== -->
+<div class="modal" id="cardModal" aria-hidden="true" role="dialog" aria-labelledby="cardTitle">
+  <div class="modal-card card-modal-card">
+    <header class="card-head">
+      <h2 id="cardTitle">✨ 三选一增强</h2>
+      <p class="card-sub" id="cardSub">选一张带走</p>
+    </header>
+    <div class="buff-cards" id="buffCards">
+      <button class="buff-card" type="button" data-slot="0">
+        <span class="buff-rarity"></span>
+        <span class="buff-name"></span>
+        <span class="buff-desc"></span>
+        <span class="buff-extra"></span>
+        <span class="buff-cost" hidden></span>
+        <span class="buff-foot"></span>
+      </button>
+      <button class="buff-card" type="button" data-slot="1">
+        <span class="buff-rarity"></span>
+        <span class="buff-name"></span>
+        <span class="buff-desc"></span>
+        <span class="buff-extra"></span>
+        <span class="buff-cost" hidden></span>
+        <span class="buff-foot"></span>
+      </button>
+      <button class="buff-card" type="button" data-slot="2">
+        <span class="buff-rarity"></span>
+        <span class="buff-name"></span>
+        <span class="buff-desc"></span>
+        <span class="buff-extra"></span>
+        <span class="buff-cost" hidden></span>
+        <span class="buff-foot"></span>
+      </button>
+    </div>
+    <footer class="card-foot">
+      <span class="card-foot-note">游戏已暂停 · 选完自动继续</span>
+      <button class="btn" id="cardSkipBtn" type="button">跳过 · +80 分</button>
+    </footer>
+  </div>
+</div>
+
 <!-- 碰撞形状数据（按贴图轮廓自动生成，由 tools/build_parts.py 产出） -->
 <script src="assets/fruits/parts.js"></script>
 <!-- 极模糊占位图（内联 data URL，由 tools/make_blur.py 产出）：贴图没到位时先画它 -->
 <script src="assets/fruits/blur.js"></script>
-<script src="game.js?v=3"></script>
+<script src="game.js?v=4"></script>
 <!-- 作者简介 -->
 <script src="about.js"></script>
 </body>

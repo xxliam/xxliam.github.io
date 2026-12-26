@@ -34,6 +34,11 @@
   const MAX_MERGE_GIVES_REVIVE = true;  // 两只神奶蛙一起炸掉时，额外送一枚复活币
   const FREEZE_MS = 130;     // 清场时的定格，让这一下有重量
   const REVIVE_STEP = 2000;  // 每累计多少分，发一枚复活币
+
+  /* —— 肉鸽增强卡牌 ——
+     第 k 张卡在 20k(k+3) 分时发放：80, 200, 360, 560, 800, 1080, 1400 ...
+     每张卡的数值都存在 state 里（常量只当默认值），重开时全部清零。 */
+  const SKIP_BONUS = 80;     // 三选一选择「跳过」时补的分数
   const MERGE_PAD = 0.8;     // 合成判定的接触容差（px）
 
   /* —— Q 弹手感 —— */
@@ -117,6 +122,16 @@
   const reviveBadge    = document.getElementById('reviveBadge');
   const reviveCountEl  = document.getElementById('reviveCount');
 
+  /* 增强卡牌相关 DOM */
+  const cardModal     = document.getElementById('cardModal');
+  const cardSub       = document.getElementById('cardSub');
+  const cardBtns      = Array.prototype.slice.call(document.querySelectorAll('#cardModal .buff-card'));
+  const cardSkipBtn   = document.getElementById('cardSkipBtn');
+  const buffBox       = document.getElementById('buffBox');
+  const buffChips     = document.getElementById('buffChips');
+  const overBuffs     = document.getElementById('overBuffs');
+  const overBuffChips = document.getElementById('overBuffChips');
+
   /* ---------------------------------------------------------
    *  工具
    * ------------------------------------------------------- */
@@ -129,16 +144,40 @@
      所以默认避开；想恢复成完全随机就把它改成 false */
   const AVOID_REPEAT = true;
 
-  function rollSpawnTier() {
-    let r = Math.random(), acc = 0;
+  /* 当前掉落表：按 state.dropFloor 剔掉低阶（重装空投），并重新归一化 */
+  function spawnTable() {
+    const tiers = [];
+    const weights = [];
+    let sum = 0;
     for (let i = 0; i < SPAWN_TIERS.length; i++) {
-      acc += SPAWN_WEIGHTS[i];
-      if (r <= acc) return SPAWN_TIERS[i];
+      const t = SPAWN_TIERS[i];
+      if (t < state.dropFloor) continue;
+      tiers.push(t);
+      weights.push(SPAWN_WEIGHTS[i]);
+      sum += SPAWN_WEIGHTS[i];
     }
-    return SPAWN_TIERS[0];
+    if (!tiers.length) {
+      const last = SPAWN_TIERS[SPAWN_TIERS.length - 1];
+      return { tiers: [last], weights: [1], sum: 1 };
+    }
+    return { tiers: tiers, weights: weights, sum: sum };
+  }
+
+  function rollSpawnTier() {
+    const tb = spawnTable();
+    let r = Math.random() * tb.sum, acc = 0;
+    for (let i = 0; i < tb.tiers.length; i++) {
+      acc += tb.weights[i];
+      if (r <= acc) return tb.tiers[i];
+    }
+    return tb.tiers[tb.tiers.length - 1];
   }
 
   function pickSpawnTier(avoid) {
+    /* 镜像掉落：22% 概率「下一个」直接复制当前这枚 */
+    if (state.mirrorChance > 0 && avoid !== undefined && Math.random() < state.mirrorChance) {
+      return avoid;
+    }
     if (!AVOID_REPEAT || avoid === undefined) return rollSpawnTier();
     for (let i = 0; i < 6; i++) {
       const t = rollSpawnTier();
@@ -220,7 +259,8 @@
 
     drop()   { this.tone(180, 120, 0.08, 0.05, 'sine'); },
     over()   { this.tone(420, 90, 0.7, 0.16, 'sawtooth'); },
-    bonus()  { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => this.tone(f, f, 0.22, 0.12, 'triangle'), i * 90)); }
+    bonus()  { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => this.tone(f, f, 0.22, 0.12, 'triangle'), i * 90)); },
+    card()   { this.tone(660, 880, 0.16, 0.10, 'triangle'); setTimeout(() => this.tone(990, 990, 0.14, 0.08, 'triangle'), 90); }
   };
 
   /* 手机上的轻微震动反馈（音量为 0 时关闭；不支持的浏览器自动忽略） */
@@ -318,8 +358,34 @@
     over: false,
     flash: 0,
     revives: 0,        // 本局还剩几枚复活币（重开清零）
-    reviveGiven: 0,    // 本局已经发放过几次（用来判断跨过新的 2000 分）
-    freeze: 0          // 命中定格剩余秒数
+    reviveGiven: 0,    // 本局已经发放过几次（用来判断跨过新的门槛）
+    freeze: 0,         // 命中定格剩余秒数
+
+    /* —— 肉鸽增强卡牌（全部只在本局有效，reset 清零） —— */
+    buffs: {},             // 卡牌 id -> 已叠层数
+    cardsGiven: 0,         // 已按分数发放的卡牌数（含跳过）
+    cardsOffered: 0,       // 已弹出的三选一序号（决定稀有度权重）
+    pendingCards: 0,       // 等待弹出的卡牌数（一次得分可能跨过多个阈值）
+    paused: false,         // 三选一弹窗打开中：整局冻结
+    dropFloor: 0,          // 掉落池最低阶（重装空投）
+    comboMul: 1,           // 合成分数倍率（连锁计分）
+    greed: false,          // 贪婪契约：所有得分 ×1.5
+    highTierBonus: false,  // 高阶溢价：合成 v6 及以上 +50%
+    godBonus: MAX_BONUS,   // 双神奶蛙得分（神之眷顾）
+    godReviveBonus: 0,     // 双神奶蛙额外复活币（神之眷顾）
+    skipChance: 0,         // 越级合成概率
+    mirrorChance: 0,       // 镜像掉落概率
+    dangerY: DANGER_Y,     // 警戒线（冷静 / 贪婪会改它）
+    overLimit: OVER_LIMIT, // 越线判负时长（耐压）
+    dropMs: DROP_MS,       // 投放冷却（疾风）
+    reviveStep: REVIVE_STEP, // 复活币门槛（复活折扣）
+    noReviveGrant: false,  // 贪婪契约：不再发放复活币
+    freeRevive: 0,         // 不屈：免费复活次数
+    tidyCount: 0,          // 干净利落：每次选卡清掉几颗
+    twinDrop: false,       // 双生掉落
+    dropCount: 0,          // 本局投放次数
+    twinPending: null,     // 双生掉落待落下的那颗 { x, tier }
+    twinTimer: 0
   };
 
   /* ---------------------------------------------------------
@@ -611,10 +677,10 @@
       const tier = a.tier;
 
       if (tier >= MAX_TIER) {
-        /* 两只神奶蛙 → 一起炸掉，拿一大笔奖励分（外加一枚复活币）。
+        /* 两只神奶蛙 → 一起炸掉，拿一大笔奖励分（外加复活币；神之眷顾会加成）。
            注意：它同时清掉了两块最大的水果，是后期唯一的泄压阀，不能取消。
-           分数的飘字不用 addScore 那个普通的，下面单独给了「大字 +500」。 */
-        addScore(MAX_BONUS);
+           分数的飘字不用 addScore 那个普通的，下面单独给了「大字」。 */
+        const gain = addScore(state.godBonus);
         burst(mx, my, MAX_TIER, 90, 560);
         burst(mx, my, MAX_TIER - 2, 42, 340);
         Sound.bonus();
@@ -622,13 +688,22 @@
         state.flash = 1.4;                    // 比普通合成更亮的全屏闪
         state.freeze = FREEZE_MS / 1000;      // 定格一下，让这一下有重量
         state.floats.push({ x: mx, y: my - 74, text: '两个神奶蛙 💥', life: 1.6 });
-        state.floats.push({ x: mx, y: my - 16, text: '+' + MAX_BONUS, life: 2.2, big: true });
-        if (MAX_MERGE_GIVES_REVIVE) {
-          state.revives++;
+        state.floats.push({ x: mx, y: my - 16, text: '+' + gain, life: 2.2, big: true });
+        if (MAX_MERGE_GIVES_REVIVE && !state.noReviveGrant) {
+          state.revives += 1 + state.godReviveBonus;
           paintRevives(true);
         }
       } else {
-        const nt = tier + 1;
+        let nt = tier + 1;
+        let baseGain = MERGE_SCORE[nt];
+        /* 越级合成：12% 概率直接跳一级，分数按两级合计 */
+        if (state.skipChance > 0 && nt < MAX_TIER && Math.random() < state.skipChance) {
+          nt = tier + 2;
+          baseGain = MERGE_SCORE[tier + 1] + MERGE_SCORE[nt];
+        }
+        /* 高阶溢价：合成出 v6 及以上再 +50% */
+        if (state.highTierBonus && nt >= 5) baseGain *= 1.5;   // 奶蛙 v6 = 索引 5
+
         const nb = makeBall(mx, my, nt, (a.vx + b.vx) * 0.5, (a.vy + b.vy) * 0.5 - 60);
         /* 贴着墙合成时，新水果更大，先夹回场地内，避免瞬间穿墙 */
         nb.x = clamp(nb.x, WALL + nb.r, W - WALL - nb.r);
@@ -639,7 +714,7 @@
         nb.popAt = performance.now();
         state.balls.push(nb);
 
-        addScore(MERGE_SCORE[nt], mx, my, '+' + MERGE_SCORE[nt]);
+        addScore(baseGain, mx, my);
         burst(mx, my, nt, 8 + nt * 2, 140 + nt * 22);
         Sound.merge(nt);
         haptic(6 + nt);
@@ -697,10 +772,11 @@
     }
   }
 
-  /* 每累计 REVIVE_STEP 分，发一枚复活币 */
+  /* 每累计 state.reviveStep 分，发一枚复活币（贪婪契约期间停发） */
   function grantRevives() {
+    if (state.noReviveGrant) return;
     let got = 0;
-    while (state.reviveGiven < Math.floor(state.score / REVIVE_STEP)) {
+    while (state.reviveGiven < Math.floor(state.score / state.reviveStep)) {
       state.reviveGiven++;
       state.revives++;
       got++;
@@ -711,8 +787,12 @@
     Sound.merge(6);
   }
 
-  function addScore(n, x, y, text) {
-    state.score += n;
+  /* 加分：默认吃「连锁计分 × 贪婪契约」倍率；flat=true 时原样加（跳过奖励）。
+     返回实际加到的分数，方便飘字和结算显示。 */
+  function addScore(n, x, y, text, flat) {
+    const mult = flat ? 1 : state.comboMul * (state.greed ? 1.5 : 1);
+    const gained = Math.round(n * mult);
+    state.score += gained;
     if (state.score > state.best) {
       state.best = state.score;
       localStorage.setItem(BEST_KEY, String(state.best));
@@ -721,15 +801,291 @@
     scoreEl.textContent = state.score;
     bump(scoreEl);
     if (x !== undefined) {
-      state.floats.push({ x, y, text: text || ('+' + n), life: 1 });
+      state.floats.push({ x, y, text: text || ('+' + gained), life: 1 });
     }
     grantRevives();
+    queueCards();
+    return gained;
+  }
+
+  /* 第 k 张卡的触发分数：20k(k+3) → 80, 200, 360, 560, 800, 1080 ... */
+  function cardThreshold(k) { return 20 * k * (k + 3); }
+
+  function queueCards() {
+    while (state.score >= cardThreshold(state.cardsGiven + 1)) {
+      state.cardsGiven++;
+      state.pendingCards++;
+    }
   }
 
   function bump(el) {
     el.classList.remove('bump');
     void el.offsetWidth;
     el.classList.add('bump');
+  }
+
+  /* ---------------------------------------------------------
+   *  增强卡牌（肉鸽三选一）
+   *  · 分数到 20k(k+3) 发一张卡：三选一，也可以「跳过 +80 分」
+   *  · 每张卡效果都只改 state 里的 per-run 字段，reset 时全部恢复
+   *  · 卡牌按钮静态写在 index.html 里，iOS 触觉覆盖层开屏时就能绑上
+   * ------------------------------------------------------- */
+
+  const RARITY_KEYS = ['c', 'r', 'e'];
+  const RARITY_LABEL = { c: '普通', r: '稀有', e: '史诗' };
+
+  const CARDS = [
+    /* —— 普通 —— */
+    { id: 'heavy_drop', name: '重装空投', rarity: 'c', max: 2,
+      desc: '掉落池最低阶 +1', extra: '更重、更快成型',
+      apply() { state.dropFloor = Math.min(2, state.dropFloor + 1); } },
+
+    { id: 'combo_score', name: '连锁计分', rarity: 'c', max: 3,
+      desc: '合成分数 +20%', extra: '可叠加，加算',
+      apply() { state.comboMul = Math.round((state.comboMul + 0.2) * 100) / 100; } },
+
+    { id: 'calm', name: '冷静', rarity: 'c', max: 2,
+      desc: '警戒线下降 16px', extra: '多出摆放空间',
+      apply() { state.dangerY -= 16; } },
+
+    { id: 'pressure', name: '耐压', rarity: 'c', max: 2,
+      desc: '越线判负时长 +0.5 秒', extra: '1.5s → 2.0s',
+      apply() { state.overLimit += 0.5; } },
+
+    { id: 'swift', name: '疾风', rarity: 'c', max: 2,
+      desc: '投放冷却 −50ms', extra: '360ms → 310ms',
+      apply() { state.dropMs = Math.max(260, state.dropMs - 50); } },
+
+    { id: 'tidy', name: '干净利落', rarity: 'c', max: 2,
+      desc: '每次选卡时清掉最小的 2 颗', extra: '自动腾出空间',
+      apply() { state.tidyCount += 2; } },
+
+    /* —— 稀有 —— */
+    { id: 'god_favor', name: '神之眷顾', rarity: 'r', max: 2,
+      desc: '双神奶蛙奖励 +300 分', extra: '并额外 +1 枚复活币',
+      apply() { state.godBonus += 300; state.godReviveBonus += 1; } },
+
+    { id: 'skip_tier', name: '越级合成', rarity: 'r', max: 1,
+      desc: '12% 概率合成时连跳一级', extra: '得分按两级合计',
+      apply() { state.skipChance = 0.12; } },
+
+    { id: 'mirror', name: '镜像掉落', rarity: 'r', max: 1,
+      desc: '22% 概率「下一个」复制当前', extra: '更容易凑成一对',
+      apply() { state.mirrorChance = 0.22; } },
+
+    { id: 'revive_deal', name: '复活折扣', rarity: 'r', max: 1,
+      desc: '复活币门槛 2000 → 1400 分', extra: '并立刻获得 1 枚复活币',
+      apply() {
+        state.reviveStep = 1400;
+        state.reviveGiven = Math.floor(state.score / state.reviveStep);
+        state.revives += 1;
+        paintRevives(true);
+      } },
+
+    { id: 'high_tier', name: '高阶溢价', rarity: 'r', max: 1,
+      desc: '合成 v6 及以上得分 +50%', extra: '高阶合成的额外奖励',
+      apply() { state.highTierBonus = true; } },
+
+    /* —— 史诗 —— */
+    { id: 'undying', name: '不屈', rarity: 'e', max: 1,
+      desc: '获得 1 次免费复活', extra: '越线时自动触发，不耗复活币',
+      apply() { state.freeRevive += 1; } },
+
+    { id: 'twin', name: '双生掉落', rarity: 'e', max: 1,
+      desc: '每 3 次投放补落一颗同款', extra: '0.45 秒后落在旁边',
+      apply() { state.twinDrop = true; } },
+
+    { id: 'greed', name: '贪婪契约', rarity: 'e', max: 1,
+      desc: '所有得分 ×1.5',
+      cost: '代价：警戒线 +14px，且不再发放复活币',
+      apply() { state.greed = true; state.dangerY += 14; state.noReviveGrant = true; } }
+  ];
+
+  let cardOptions = [];
+
+  function ownedStacks(id) { return state.buffs[id] || 0; }
+
+  function cardAvailable(card, used) {
+    return ownedStacks(card.id) < card.max && !(used && used[card.id]);
+  }
+
+  /* 抽 n 张不重复的卡：先按序号掷稀有度（1–2 张不出史诗），再在对应池里随机 */
+  function drawCards(n, ordinal) {
+    const weights = ordinal <= 2 ? [0.75, 0.25, 0]
+                  : ordinal <= 5 ? [0.55, 0.35, 0.10]
+                  : [0.40, 0.40, 0.20];
+    const used = {};
+    const out = [];
+    const poolOf = (rar) => CARDS.filter((c) => c.rarity === rar && cardAvailable(c, used));
+
+    for (let i = 0; i < n; i++) {
+      let r = Math.random(), acc = 0, want = 0;
+      for (let k = 0; k < 3; k++) { acc += weights[k]; if (r < acc) { want = k; break; } }
+      let pool = [];
+      for (let k = want; k >= 0; k--) { pool = poolOf(RARITY_KEYS[k]); if (pool.length) break; }
+      if (!pool.length) {
+        for (let k = want + 1; k < 3; k++) { pool = poolOf(RARITY_KEYS[k]); if (pool.length) break; }
+      }
+      if (!pool.length) break;
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      used[pick.id] = true;
+      out.push(pick);
+    }
+
+    /* 至少给一张普通，免得三张全是高阶卡没得选 */
+    if (out.length && !out.some((c) => c.rarity === 'c')) {
+      const commons = poolOf('c');
+      if (commons.length) {
+        out[out.length - 1] = commons[Math.floor(Math.random() * commons.length)];
+      }
+    }
+    return out;
+  }
+
+  function describeFoot(card) {
+    const owned = ownedStacks(card.id);
+    let t = card.max > 1 ? ('最多叠 ' + card.max + ' 层') : '不可叠加';
+    if (owned > 0) t += ' · 已有 ' + owned + ' 层';
+    return t;
+  }
+
+  /* 只改内部 span，不动按钮本身（不能清掉 iOS 触觉覆盖层和 ios-haptic-host） */
+  function fillCardButton(btn, card) {
+    btn.hidden = false;
+    btn.classList.remove('rar-c', 'rar-r', 'rar-e');
+    btn.classList.add('rar-' + card.rarity);
+    btn.dataset.cardId = card.id;
+    const set = (sel, text) => {
+      const el = btn.querySelector(sel);
+      if (!el) return;
+      el.textContent = text || '';
+      el.hidden = !text;
+    };
+    const rarityEl = btn.querySelector('.buff-rarity');
+    if (rarityEl) rarityEl.textContent = RARITY_LABEL[card.rarity] + (card.cost ? ' · 有代价' : '');
+    set('.buff-name', card.name);
+    set('.buff-desc', card.desc);
+    set('.buff-extra', card.extra);
+    set('.buff-cost', card.cost);
+    set('.buff-foot', describeFoot(card));
+  }
+
+  /* 干净利落：清掉场上最小的 N 颗（不触发合成、不给分） */
+  function tidyBoard() {
+    let n = state.tidyCount;
+    while (n-- > 0) {
+      let idx = -1;
+      let minR = Infinity;
+      for (let i = 0; i < state.balls.length; i++) {
+        const b = state.balls[i];
+        if (b.dead) continue;
+        if (b.r < minR) { minR = b.r; idx = i; }
+      }
+      if (idx < 0) break;
+      const b = state.balls[idx];
+      burst(b.x, b.y, b.tier, 10, 170);
+      state.balls.splice(idx, 1);
+    }
+  }
+
+  function paintBuffs() {
+    if (!buffBox || !buffChips) return;
+    buffChips.textContent = '';
+    const owned = CARDS.filter((c) => ownedStacks(c.id) > 0);
+    if (!owned.length) { buffBox.hidden = true; return; }
+    buffBox.hidden = false;
+    for (let i = 0; i < owned.length; i++) {
+      const c = owned[i];
+      const chip = document.createElement('span');
+      chip.className = 'buff-chip rar-' + c.rarity;
+      chip.textContent = c.name + (ownedStacks(c.id) > 1 ? ' ×' + ownedStacks(c.id) : '');
+      buffChips.appendChild(chip);
+    }
+  }
+
+  function paintOverBuffs() {
+    if (!overBuffs || !overBuffChips) return;
+    overBuffChips.textContent = '';
+    const owned = CARDS.filter((c) => ownedStacks(c.id) > 0);
+    if (!owned.length) { overBuffs.hidden = true; return; }
+    overBuffs.hidden = false;
+    for (let i = 0; i < owned.length; i++) {
+      const c = owned[i];
+      const chip = document.createElement('span');
+      chip.className = 'buff-chip rar-' + c.rarity;
+      chip.textContent = c.name + (ownedStacks(c.id) > 1 ? ' ×' + ownedStacks(c.id) : '');
+      overBuffChips.appendChild(chip);
+    }
+  }
+
+  function openCardPick() {
+    if (state.paused || state.pendingCards <= 0) return;
+    if (!cardModal) { state.pendingCards = 0; return; }
+    /* 作者 / 设置弹窗还开着时不抢焦点，等它关掉 */
+    if (document.querySelector('.modal.show')) return;
+
+    state.pendingCards--;
+    state.cardsOffered++;
+    const options = drawCards(3, state.cardsOffered);
+
+    /* 卡池全叠满了：直接折算成跳过奖励，不再弹窗 */
+    if (!options.length) {
+      addScore(SKIP_BONUS, W / 2, 210, '+' + SKIP_BONUS + ' 跳过', true);
+      return;
+    }
+
+    cardOptions = options;
+    cardBtns.forEach((btn, i) => {
+      const card = options[i];
+      if (!card) {
+        btn.hidden = true;
+        btn.classList.remove('rar-c', 'rar-r', 'rar-e');
+        btn.dataset.cardId = '';
+        return;
+      }
+      fillCardButton(btn, card);
+    });
+    if (cardSub) cardSub.textContent = '第 ' + state.cardsOffered + ' 张 · 当前 ' + state.score + ' 分 · 选一张带走';
+
+    state.paused = true;
+    try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e) { /* 忽略 */ }
+    cardModal.classList.add('show');
+    cardModal.setAttribute('aria-hidden', 'false');
+    Sound.card();
+  }
+
+  function closeCardPick() {
+    state.paused = false;
+    cardOptions = [];
+    if (cardModal) {
+      cardModal.classList.remove('show');
+      cardModal.setAttribute('aria-hidden', 'true');
+    }
+  }
+
+  function onPickCard(index) {
+    if (!state.paused) return;
+    const card = cardOptions[index];
+    if (!card) return;
+    state.buffs[card.id] = ownedStacks(card.id) + 1;
+    card.apply();
+    closeCardPick();
+    tidyBoard();                      /* 干净利落：拿到这张也立刻生效 */
+    paintBuffs();
+    state.floats.push({ x: W / 2, y: 250, text: '✨ ' + card.name, life: 1.6, big: true });
+    Sound.bonus();
+  }
+
+  function onSkipCard() {
+    if (!state.paused) return;
+    closeCardPick();
+    addScore(SKIP_BONUS, W / 2, 210, '+' + SKIP_BONUS + ' 跳过', true);
+    Sound.drop();
+  }
+
+  if (cardModal) {
+    cardBtns.forEach((btn, i) => btn.addEventListener('click', () => onPickCard(i)));
+    if (cardSkipBtn) cardSkipBtn.addEventListener('click', onSkipCard);
   }
 
   /* ---------------------------------------------------------
@@ -747,7 +1103,7 @@
   }
 
   function tryDrop() {
-    if (state.over || !state.ready) return;
+    if (state.over || !state.ready || state.paused) return;
     const tier = state.pending;
     const [lo, hi] = aimLimit(tier);
     const x = clamp(state.aimX, lo, hi);
@@ -756,12 +1112,23 @@
     state.balls.push(ball);
 
     state.ready = false;
-    state.cooldown = DROP_MS / 1000;
+    state.cooldown = state.dropMs / 1000;
     state.pending = state.next;
-    state.next = pickSpawnTier(state.pending);   // 和当前这颗不一样
+    state.next = pickSpawnTier(state.pending);   // 和当前这颗不一样（镜像掉落可覆盖）
     Sound.drop();
     drawNext();
     if (state.balls.length > 90) state.balls = state.balls.filter(b => !b.dead);
+
+    /* 双生掉落：每 3 次投放，0.45 秒后在旁边补落一颗同款 */
+    if (state.twinDrop) {
+      state.dropCount++;
+      if (state.dropCount % 3 === 0) {
+        const [tlo, thi] = aimLimit(tier);
+        const tx = clamp(x < W / 2 ? x + 78 : x - 78, tlo, thi);
+        state.twinPending = { x: tx, tier: tier };
+        state.twinTimer = 0.45;
+      }
+    }
   }
 
   /* ---------------------------------------------------------
@@ -775,13 +1142,13 @@
       if (b.dead || !b.landed) continue;
       const top = b.y - b.r;
 
-      if (top < DANGER_Y) {
+      if (top < state.dangerY) {
         danger = true;                     // 只要线上方有东西，虚线就闪红
         /* 只有「卡在线上方且基本停住」才计时：
            被弹起来、正在飞过线的不算，免得误判 */
         if (b.vx * b.vx + b.vy * b.vy < REST_SPEED2) {
           b.overTime += dt;
-          if (b.overTime > OVER_LIMIT) { gameOver(); return; }
+          if (b.overTime > state.overLimit) { gameOver(); return; }
         } else {
           b.overTime = Math.max(0, b.overTime - dt * 2);
         }
@@ -798,6 +1165,7 @@
   function settle() {
     if (revivePromptEl) revivePromptEl.hidden = true;
     if (overPanelEl) overPanelEl.hidden = false;
+    paintOverBuffs();
     if (overlayEl) overlayEl.classList.add('show');
   }
 
@@ -810,21 +1178,9 @@
     if (overlayEl) overlayEl.classList.add('show');
   }
 
-  function gameOver() {
-    state.over = true;
-    finalScoreEl.textContent = state.score;
-    finalBestEl.textContent = state.best;
-    Sound.over();
-    if (state.revives > 0) { askRevive(); return; }
-    settle();
-  }
-
-  /* 复活：消除最顶上那颗，再把仍压在警戒线以上的清掉（只清一颗的话会立刻再输），
-     然后接着玩。返回 false 表示当前不能复活。 */
-  function revive() {
-    if (!state.over || state.revives <= 0) return false;
-
-    /* 1) 找最顶上的：按「上边缘」比，最小的最靠上 */
+  /* 复活 / 不屈共用的清场：清掉最顶上那颗，再把仍压在警戒线以上的清掉
+     （只清一颗的话会立刻再输），越线计时清零，给玩家一个反应窗口。 */
+  function reviveClear() {
     let top = -1;
     let topEdge = Infinity;
     for (let i = 0; i < state.balls.length; i++) {
@@ -835,11 +1191,42 @@
     }
     if (top >= 0) state.balls.splice(top, 1);
 
-    /* 2) 还压在警戒线以上的，一并清掉 */
-    state.balls = state.balls.filter((b) => !b.dead && (b.y - b.r) >= DANGER_Y + 6);
+    state.balls = state.balls.filter((b) => !b.dead && (b.y - b.r) >= state.dangerY + 6);
 
-    /* 越线计时清零，给玩家一个反应窗口 */
     for (let i = 0; i < state.balls.length; i++) state.balls[i].overTime = 0;
+  }
+
+  function gameOver() {
+    if (state.over) return;
+
+    /* 不屈：本局第一次越线时自动免费复活（不消耗复活币） */
+    if (state.freeRevive > 0) {
+      state.freeRevive--;
+      reviveClear();
+      state.over = false;
+      state.danger = false;
+      state.ready = true;
+      state.cooldown = 0;
+      state.flash = 1.0;
+      state.freeze = FREEZE_MS / 1000;
+      state.floats.push({ x: W / 2, y: 210, text: '💪 不屈：自动复活', life: 1.6, big: true });
+      Sound.bonus();
+      return;
+    }
+
+    state.over = true;
+    finalScoreEl.textContent = state.score;
+    finalBestEl.textContent = state.best;
+    Sound.over();
+    if (state.revives > 0) { askRevive(); return; }
+    settle();
+  }
+
+  /* 复活：用一枚复活币清场接着玩。返回 false 表示当前不能复活。 */
+  function revive() {
+    if (!state.over || state.revives <= 0) return false;
+
+    reviveClear();
 
     state.revives--;
     state.over = false;
@@ -868,6 +1255,34 @@
     state.revives = 0;        // 复活币只在本局有效，重开清零
     state.reviveGiven = 0;
     state.freeze = 0;
+
+    /* 增强卡牌：整局构筑清空，所有数值回到默认 */
+    closeCardPick();
+    state.buffs = {};
+    state.cardsGiven = 0;
+    state.cardsOffered = 0;
+    state.pendingCards = 0;
+    state.dropFloor = 0;
+    state.comboMul = 1;
+    state.greed = false;
+    state.highTierBonus = false;
+    state.godBonus = MAX_BONUS;
+    state.godReviveBonus = 0;
+    state.skipChance = 0;
+    state.mirrorChance = 0;
+    state.dangerY = DANGER_Y;
+    state.overLimit = OVER_LIMIT;
+    state.dropMs = DROP_MS;
+    state.reviveStep = REVIVE_STEP;
+    state.noReviveGrant = false;
+    state.freeRevive = 0;
+    state.tidyCount = 0;
+    state.twinDrop = false;
+    state.dropCount = 0;
+    state.twinPending = null;
+    state.twinTimer = 0;
+    paintBuffs();
+
     state.pending = pickSpawnTier();
     state.next = pickSpawnTier(state.pending);
     if (overlayEl) overlayEl.classList.remove('show');
@@ -1041,8 +1456,8 @@
       ? 'rgba(255,72,72,' + (0.55 + 0.45 * Math.abs(Math.sin(performance.now() / 140))) + ')'
       : 'rgba(226,152,120,.42)';
     ctx.beginPath();
-    ctx.moveTo(WALL, DANGER_Y);
-    ctx.lineTo(W - WALL, DANGER_Y);
+    ctx.moveTo(WALL, state.dangerY);
+    ctx.lineTo(W - WALL, state.dangerY);
     ctx.stroke();
     ctx.restore();
   }
@@ -1241,19 +1656,39 @@
   }
 
   function update(dt) {
+    /* 三选一弹窗打开：整局冻结（物理、冷却、越线计时、双生掉落都停） */
+    if (state.paused) return;
+
     /* 清场命中定格：世界停一下，但画面照常重绘 */
     if (state.freeze > 0) { state.freeze = Math.max(0, state.freeze - dt); return; }
 
     if (state.over) return;          // 结束后冻结棋盘（粒子特效仍在 render 里继续）
+
+    /* 分数到线：先发卡（可能拿到「不屈 / 复活折扣」），再继续判定 */
+    if (state.pendingCards > 0) { openCardPick(); return; }
 
     if (!state.ready) {
       state.cooldown -= dt;
       if (state.cooldown <= 0) state.ready = true;
     }
 
+    /* 双生掉落：延迟补落的一颗 */
+    if (state.twinPending) {
+      state.twinTimer -= dt;
+      if (state.twinTimer <= 0) {
+        const tw = state.twinPending;
+        state.twinPending = null;
+        const [tlo, thi] = aimLimit(tw.tier);
+        state.balls.push(makeBall(clamp(tw.x, tlo, thi), DROP_Y, tw.tier, 0, 130));
+        Sound.drop();
+      }
+    }
+
     /* 物理：子步细分，保证小水果不被穿透 */
     const sub = dt / SUBSTEPS;
     for (let s = 0; s < SUBSTEPS; s++) stepPhysics(sub);
+
+    if (state.pendingCards > 0) { openCardPick(); return; }
 
     checkGameOver(dt);
     if (state.flash > 0) state.flash = Math.max(0, state.flash - dt * 2.2);
@@ -1292,13 +1727,13 @@
   let touchAiming = false;
 
   stage.addEventListener('pointermove', (e) => {
-    if (state.over) return;
+    if (state.over || state.paused) return;
     if (e.pointerType === 'touch' && !touchAiming) return;
     moveAim(pointerToX(e.clientX));
   });
 
   stage.addEventListener('pointerdown', (e) => {
-    if (state.over) return;
+    if (state.over || state.paused) return;
     Sound.ensure();
     moveAim(pointerToX(e.clientX));
     if (e.pointerType === 'touch') {
@@ -1316,7 +1751,7 @@
     if (e.pointerType !== 'touch') return;
     if (!touchAiming) return;
     touchAiming = false;
-    if (state.over) return;
+    if (state.over || state.paused) return;
     moveAim(pointerToX(e.clientX));
     tryDrop();
   });
@@ -1512,5 +1947,7 @@
   window.__DNW__ = { state, reset, revive, settle, gameOver, tryDrop, stepPhysics, update, FRUITS,
                      render, resizeCanvas, shapeOf, makeBall, paintRevives, addScore,
                      MAX_BONUS, REVIVE_STEP,
+                     CARDS, cardThreshold, queueCards, drawCards, openCardPick, closeCardPick,
+                     pickCard: onPickCard, skipCard: onSkipCard, paintBuffs, tidyBoard,
                      blurReady: () => !!blurImg };
 })();

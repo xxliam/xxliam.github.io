@@ -743,6 +743,7 @@ body {
   .panel-head,
   .next-box,
   .chain-box,
+  .buff-box,
   .tips { display: none; }
 
   .stats {
@@ -924,4 +925,254 @@ body {
   /* 不要写 pointer-events: auto！隐藏的遮罩/弹窗靠继承 none 让里面的 switch 不挡棋盘 */
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* ============================================================
+   增强卡牌（肉鸽三选一）
+   ============================================================ */
+
+/* ---- 侧栏：本局增强 ---- */
+.buff-box {
+  padding: 9px 12px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, .82);
+  box-shadow: 0 4px 14px rgba(140, 96, 56, .10);
+}
+
+.buff-box .box-label { margin-bottom: 5px; }
+
+/* 侧栏里只占一行：多了就横向滑动，别把面板撑高 */
+.buff-box .buff-chips {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding-bottom: 1px;
+}
+.buff-box .buff-chips::-webkit-scrollbar { display: none; }
+.buff-box .buff-chip { flex: 0 0 auto; }
+
+.buff-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.buff-chip {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+  color: var(--ink);
+  background: rgba(255, 255, 255, .95);
+  border: 1px solid rgba(140, 96, 56, .22);
+}
+
+.buff-chip.rar-r {
+  color: #1f6fa8;
+  border-color: rgba(59, 150, 214, .5);
+  background: rgba(232, 245, 255, .95);
+}
+
+.buff-chip.rar-e {
+  color: #a35c00;
+  border-color: rgba(226, 149, 31, .55);
+  background: rgba(255, 243, 215, .97);
+}
+
+/* ---- 结算弹窗：本局构筑 ---- */
+.over-buffs {
+  margin: 0 0 14px;
+  padding: 9px 10px;
+  border-radius: 14px;
+  text-align: left;
+  background: rgba(255, 243, 224, .85);
+  box-shadow: inset 0 0 0 1px rgba(214, 160, 96, .22);
+}
+
+.over-buffs-title {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 11px;
+  letter-spacing: .08em;
+  color: var(--ink-soft);
+}
+
+.over-buffs .buff-chip { font-size: 11px; padding: 2px 8px; }
+
+/* ---- 三选一弹窗 ---- */
+.modal-card.card-modal-card {
+  width: min(640px, 100%);
+  max-height: min(620px, calc(var(--vh) - 24px));
+  padding: 18px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.card-head { margin-bottom: 12px; }
+
+.card-head h2 {
+  margin: 0;
+  font-size: 19px;
+  letter-spacing: .04em;
+}
+
+.card-sub {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.buff-cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+/* 卡牌按钮：静态 <button>，iOS 触觉覆盖层会盖在它上面 */
+.buff-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-height: 196px;
+  padding: 14px;
+  font: inherit;
+  text-align: left;
+  color: var(--ink);
+  border: 2px solid rgba(140, 96, 56, .22);
+  border-radius: 16px;
+  background: #fffdf8;
+  box-shadow: 0 4px 12px rgba(140, 96, 56, .10);
+  cursor: pointer;
+  transition: transform .12s ease, box-shadow .12s ease;
+}
+
+.buff-card:hover { transform: translateY(-2px); box-shadow: 0 10px 22px rgba(140, 96, 56, .20); }
+.buff-card:active { transform: translateY(0) scale(.985); }
+
+.buff-card.rar-r {
+  border-color: #3b96d6;
+  background: linear-gradient(180deg, #f6fbff, #fffdf8 62%);
+}
+
+.buff-card.rar-e {
+  border-color: #e2951f;
+  background: linear-gradient(180deg, #fff7e6, #fffdf8 62%);
+}
+
+.buff-rarity {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  color: var(--ink-soft);
+}
+
+.rar-r > .buff-rarity { color: #2378b6; }
+.rar-e > .buff-rarity { color: #c47a08; }
+
+.buff-name {
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.buff-desc {
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.buff-extra {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.buff-cost {
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.5;
+  color: #cf3c3c;
+}
+
+.buff-foot {
+  margin-top: auto;
+  padding-top: 8px;
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+.card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.card-foot-note {
+  font-size: 11.5px;
+  color: var(--ink-soft);
+}
+
+.card-foot .btn { flex: 0 0 auto; padding: 8px 14px; }
+
+@media (max-width: 620px) {
+  .modal-card.card-modal-card { padding: 14px; }
+
+  .buff-cards { grid-template-columns: 1fr; gap: 8px; }
+
+  .buff-card {
+    min-height: 0;
+    padding: 11px 13px;
+    gap: 3px;
+  }
+
+  .buff-name { font-size: 16px; }
+
+  .buff-foot { margin-top: 3px; padding-top: 0; }
+
+  .card-foot {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .card-foot-note { text-align: center; }
+
+  .card-foot .btn { width: 100%; min-height: 46px; padding: 0 12px; }
+}
+
+/* 桌面矮窗口：面板超过视口时内部滚动，避免底部提示被裁掉 */
+@media (min-width: 861px) {
+  .panel {
+    max-height: calc(var(--vh) - 32px);
+    overflow-y: auto;
+  }
+}
+
+/* 桌面矮窗口（1366×768 笔记本等）：压紧间距，尽量不出现内部滚动 */
+@media (max-height: 820px) and (min-width: 861px) {
+  .panel {
+    gap: 9px;
+    padding: 14px 16px;
+  }
+
+  .next-box,
+  .chain-box {
+    padding: 7px 10px;
+  }
+
+  #next {
+    width: 56px;
+    height: 56px;
+  }
+
+  .chain-note { display: none; }
+
+  .tips { line-height: 1.55; }
 }
