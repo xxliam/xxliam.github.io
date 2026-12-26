@@ -859,9 +859,9 @@
       } },
 
     { id: 'calm', name: '冷静', rarity: 'c', max: 2,
-      desc: '警戒线下降 16px', extra: '本局有效，可叠加',
+      desc: '棋盘空间 +16px（警戒线抬高）', extra: '本局有效，可叠加',
       apply() {
-        state.dangerY -= 16;
+        state.dangerY -= 16;             /* y 变小 = 线往顶部移，危险区变小 = 空间更多 */
         pulseDanger();
       } },
 
@@ -944,12 +944,12 @@
       } },
 
     { id: 'greed', name: '贪婪契约', rarity: 'e', max: 1,
-      desc: '+120 分，警戒线上升 14px', extra: '所有得分 ×1.5',
+      desc: '+120 分，棋盘空间 −14px（警戒线下压）', extra: '所有得分 ×1.5',
       cost: '不再发放复活币',
       apply() {
         state.greed = true;
         state.noReviveGrant = true;      /* 先停发，避免这次 +120 又顺带发一枚复活币 */
-        state.dangerY += 14;
+        state.dangerY += 14;             /* y 变大 = 线往球堆压，空间变小 */
         pulseDanger();
         addScore(120, W / 2, 260, '+120', true);
       } }
