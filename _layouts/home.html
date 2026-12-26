@@ -32,6 +32,11 @@ layout: main
                 <h1 class="title">{{ featured.title }}</h1>
                 <p class="description">{{ featured.subtitle }}</p>
                 <div class="buttons">
+                    {% if featured.game_url %}
+                    <a href="{{ featured.game_url | prepend: site.baseurl }}" role="button" class="button button-game">
+                        <span>🎮 进入游戏</span>
+                    </a>
+                    {% endif %}
                     <a href="{{ featured.url | prepend: site.baseurl }}" role="button" class="button">
                         <svg><use xlink:href="#icon-read"></use></svg>
                         <span>{{ site.translations.button.read_now | default: "Read Now" }}</span>

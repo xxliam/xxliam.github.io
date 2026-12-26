@@ -70,6 +70,9 @@
 
     .buttons {
       margin-top: rem(50px);
+      display: flex;
+      flex-wrap: wrap;
+      gap: rem(10px);
     }
 
     .button {
@@ -102,6 +105,16 @@
 
       span {
         vertical-align: middle;
+      }
+
+      &.button-game {
+        background-color: #ff5a5f;
+        box-shadow: 2px 2px 3px 0px rgba(0, 0, 0, 0.2);
+
+        &:hover {
+          background-color: #ff7a7d;
+          box-shadow: 2px 2px 3px 0px rgba(0, 0, 0, 0.2);
+        }
       }
     }
   }

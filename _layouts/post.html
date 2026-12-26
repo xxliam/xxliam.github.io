@@ -8,6 +8,18 @@
 
         <section class="post {% if site.two_columns_layout %}two-columns{% else %}one-column{% endif %}">
             <article role="article" class="post-content">
+                {% if page.game_url %}
+                <div class="post-game-entry">
+                    <a class="game-entry-btn" href="{{ page.game_url | prepend: site.baseurl }}" role="button">
+                        <span class="game-entry-ico" aria-hidden="true">🎮</span>
+                        <span class="game-entry-text">
+                            <strong>进入游戏：合成大奶娃</strong>
+                            <small>在线即玩 · 不用登录 · 支持手机</small>
+                        </span>
+                        <span class="game-entry-go">开始 →</span>
+                    </a>
+                </div>
+                {% endif %}
                 <p class="post-info">
                     {% if page.date %}
                         <svg class="icon-calendar" id="date"><use xlink:href="#icon-calendar"></use></svg>
