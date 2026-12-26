@@ -13,6 +13,7 @@ tags:
   - 奶蛙
   - 小游戏
 game_url: /naiwa/
+pin: true
 author: xxliam
 ---
 
