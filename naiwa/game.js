@@ -245,21 +245,31 @@
 
   function setupButtonHaptics() {
     if (IS_IOS) {
+      let seq = 0;
       document.querySelectorAll('button').forEach((btn) => {
         if (btn.querySelector('.ios-haptic-pad')) return;
-        const pad = document.createElement('input');
-        pad.type = 'checkbox';
-        pad.setAttribute('switch', '');
-        pad.className = 'ios-haptic-pad';
-        pad.tabIndex = -1;
-        pad.setAttribute('aria-hidden', 'true');
-        pad.autocomplete = 'off';
+        const id = 'ios-haptic-' + (++seq);
+        /* 真机验证过的结构：<label for> 铺满按钮 + 里面是原生 switch。
+           点中 label 或 switch 都会切换开关触发 Taptic；点击事件自然冒泡回按钮，
+           不需要 stopPropagation，也不需要脚本模拟点击。 */
+        const label = document.createElement('label');
+        label.className = 'ios-haptic-pad';
+        label.htmlFor = id;
+        label.setAttribute('aria-hidden', 'true');
+
+        const sw = document.createElement('input');
+        sw.type = 'checkbox';
+        sw.id = id;
+        sw.setAttribute('switch', '');
+        sw.setAttribute('role', 'none');
+        sw.className = 'ios-haptic-switch';
+        sw.tabIndex = -1;
+        sw.setAttribute('aria-hidden', 'true');
+        sw.autocomplete = 'off';
+
+        label.appendChild(sw);
         btn.classList.add('ios-haptic-host');
-        pad.addEventListener('click', (e) => {
-          e.stopPropagation();   /* 阻止这次点击继续冒泡到按钮 */
-          btn.click();           /* 不 preventDefault：switch 正常切换才会触发 Taptic；再替用户点一次按钮 */
-        });
-        btn.appendChild(pad);
+        btn.appendChild(label);
       });
     }
 

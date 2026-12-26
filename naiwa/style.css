@@ -894,9 +894,24 @@ body {
   position: relative;
 }
 
-/* 透明原生 switch：真实点按/松手时触发 Taptic Engine。
-   不要设置 appearance: none，否则不触发触觉。 */
+/* 透明 label：铺满按钮，点中它或里面的 switch 都会切换原生开关。
+   不要设 appearance: none，否则不会触发 Taptic。 */
 .ios-haptic-pad {
+  position: absolute;
+  inset: 0;
+  display: block;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: transparent;
+  cursor: inherit;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 原生 switch：宽度高度撑满按钮（覆盖 WebKit 给 checkbox 的 16×16 默认尺寸）。
+   刻意用 0.01 而不是 0 —— 完全透明的原生控件可能被 WebKit 跳过渲染/命中。 */
+.ios-haptic-switch {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -904,7 +919,9 @@ body {
   margin: 0;
   padding: 0;
   border: 0;
-  opacity: 0;
-  cursor: pointer;
+  background: transparent;
+  opacity: 0.01;
+  pointer-events: auto;
   touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
