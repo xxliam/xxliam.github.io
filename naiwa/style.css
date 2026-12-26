@@ -1102,9 +1102,8 @@ body {
 
 .card-foot {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  flex-direction: column;
+  gap: 8px;
   margin-top: 12px;
 }
 
@@ -1113,7 +1112,14 @@ body {
   color: var(--ink-soft);
 }
 
-.card-foot .btn { flex: 0 0 auto; padding: 8px 14px; }
+.card-foot-btns {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.card-foot .btn { flex: 0 0 auto; padding: 8px 12px; font-size: 12.5px; }
 
 @media (max-width: 620px) {
   .modal-card.card-modal-card { padding: 14px; }
@@ -1130,15 +1136,21 @@ body {
 
   .buff-foot { margin-top: 3px; padding-top: 0; }
 
-  .card-foot {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
+  .card-foot-btns {
+    flex-wrap: nowrap;
+    gap: 6px;
   }
 
   .card-foot-note { text-align: center; }
 
-  .card-foot .btn { width: 100%; min-height: 46px; padding: 0 12px; }
+  .card-foot .btn {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 6px;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
 }
 
 /* 桌面矮窗口：面板超过视口时内部滚动，避免底部提示被裁掉 */
@@ -1258,4 +1270,76 @@ body {
   font-weight: 600;
   line-height: 1.4;
   opacity: .94;
+}
+
+/* ---- 连击徽章（暴击下方） ---- */
+.combo-chip {
+  position: absolute;
+  left: 10px;
+  top: 112px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.4;
+  color: #7a2c00;
+  background: linear-gradient(135deg, #ffd36a, #ff9b3c);
+  box-shadow: 0 3px 10px rgba(220, 120, 20, .4), inset 0 1px 0 rgba(255, 255, 255, .65);
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.combo-chip.pop { animation: revivePop .42s cubic-bezier(.2, .9, .3, 1.5); }
+.combo-word { font-size: 11px; }
+
+/* ---- 必杀能量按钮：未满时是进度条（不拦截点击），满槽后可点 ---- */
+.ult-btn {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #fff;
+  white-space: nowrap;
+  background: linear-gradient(90deg, #ffd05a 0%, #ff9a3c var(--pct, 0%), rgba(74, 51, 37, .82) var(--pct, 0%), rgba(74, 51, 37, .82) 100%);
+  box-shadow: 0 4px 14px rgba(60, 32, 12, .28), inset 0 0 0 1px rgba(255, 255, 255, .25);
+  pointer-events: none;
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.ult-btn.ready {
+  pointer-events: auto;
+  cursor: pointer;
+  background: linear-gradient(135deg, #ff8a4c, #e5322d);
+  animation: ultPulse 1.05s ease-in-out infinite;
+}
+
+@keyframes ultPulse {
+  0%, 100% { box-shadow: 0 4px 14px rgba(200, 60, 30, .35), 0 0 0 0 rgba(255, 140, 60, .45); }
+  50%      { box-shadow: 0 6px 20px rgba(200, 60, 30, .5), 0 0 0 8px rgba(255, 140, 60, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ult-btn.ready { animation: none; }
+}
+
+/* ---- 封禁模式：卡牌虚线框提示点哪张封哪张 ---- */
+#cardModal.ban-mode .buff-card { border-style: dashed; }
+#cardModal.ban-mode .buff-card:hover {
+  box-shadow: 0 0 0 3px rgba(220, 70, 60, .45), 0 10px 22px rgba(140, 96, 56, .2);
 }

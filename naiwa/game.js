@@ -33,12 +33,20 @@
                              //  而且它同时清掉两块最大的水果、相当于救一条命，值这个价）
   const MAX_MERGE_GIVES_REVIVE = true;  // 两只神奶蛙一起炸掉时，额外送一枚复活币
   const FREEZE_MS = 130;     // 清场时的定格，让这一下有重量
-  const REVIVE_STEP = 2000;  // 每累计多少分，发一枚复活币
+  const REVIVE_STEP = 3000;  // 每累计多少分，发一枚复活币（新卡强度上调后同步拉高）
 
   /* —— 肉鸽增强卡牌 ——
      第 k 张卡在 20k(k+3) 分时发放：80, 200, 360, 560, 800, 1080, 1400 ...
      每张卡的数值都存在 state 里（常量只当默认值），重开时全部清零。 */
   const SKIP_BONUS = 80;     // 三选一选择「跳过」时补的分数
+
+  /* —— 连击 / 必杀 —— */
+  const COMBO_WINDOW = 1.4;  // 连击窗口（秒）：每次合成重置
+  const COMBO_STEP   = 0.12; // 每层连击加成（余韵可提到 0.18）
+  const COMBO_CAP    = 8;    // 连击加成最多按 8 层算
+  const ULT_MAX      = 100;  // 必杀能量上限
+  const ULT_TIME     = 8;    // 奶蛙风暴持续秒数
+  const ULT_GAIN     = 0.25; // 风暴期间合成分数加成（超载后 0.5）
   const MERGE_PAD = 0.8;     // 合成判定的接触容差（px）
 
   /* —— Q 弹手感 —— */
@@ -137,6 +145,13 @@
   const shieldCountEl = document.getElementById('shieldCount');
   const critBadge     = document.getElementById('critBadge');
   const critCountEl   = document.getElementById('critCount');
+  const comboBadge    = document.getElementById('comboBadge');
+  const comboCountEl  = document.getElementById('comboCount');
+  const ultBtn        = document.getElementById('ultBtn');
+  const ultLabel      = document.getElementById('ultLabel');
+  const cardRerollBtn = document.getElementById('cardRerollBtn');
+  const cardBanBtn    = document.getElementById('cardBanBtn');
+  const cardNote      = document.getElementById('cardNote');
 
   /* ---------------------------------------------------------
    *  工具
@@ -158,9 +173,10 @@
     for (let i = 0; i < SPAWN_TIERS.length; i++) {
       const t = SPAWN_TIERS[i];
       if (t < state.dropFloor) continue;
+      const w = (state.spawnHigh && t >= 3) ? SPAWN_WEIGHTS[i] * 2 : SPAWN_WEIGHTS[i];
       tiers.push(t);
-      weights.push(SPAWN_WEIGHTS[i]);
-      sum += SPAWN_WEIGHTS[i];
+      weights.push(w);
+      sum += w;
     }
     if (!tiers.length) {
       const last = SPAWN_TIERS[SPAWN_TIERS.length - 1];
@@ -257,8 +273,9 @@
       osc.stop(t + dur + 0.02);
     },
 
-    merge(tier) {
-      const base = 240 * Math.pow(1.1225, tier * 2);
+    merge(tier, combo) {
+      const pitch = 1 + Math.min(Math.max((combo || 1) - 1, 0), 9) * 0.045;
+      const base = 240 * Math.pow(1.1225, tier * 2) * pitch;
       this.tone(base, base * 1.7, 0.2, 0.16, 'sine');
       this.tone(base * 2, base * 3, 0.12, 0.06, 'triangle');
     },
@@ -402,7 +419,37 @@
     pickBonus: 0,          // 分红：每次选卡额外加分
     v6Bonus: 0,            // 合成奶蛙 v6 及以上额外加分（大进化）
     topBonus: 0,           // 合成奶蛙 v10 及以上额外加分（克隆）
-    dice: false            // 命运骰子：每次选卡再掷一次
+    dice: false,           // 命运骰子：每次选卡再掷一次
+
+    /* —— 连击 —— */
+    combo: 0,
+    comboTimer: 0,
+    comboWindow: COMBO_WINDOW,
+    comboStep: COMBO_STEP,
+    chainBlast: false,     // 连锁反应：连击 ≥4 时每次合成清掉最小 1 颗 +12 分
+    lastCardId: null,      // 回响：上一张选的卡
+
+    /* —— 重抽 / 封禁 —— */
+    rerollsLeft: 2,
+    bansLeft: 1,
+    banned: {},            // 本局已被封禁的卡牌 id
+    spawnHigh: false,      // 天选之人：v4/v5 权重翻倍
+    rareReroll: false,     // 老千：重抽必出稀有及以上
+
+    /* —— 必杀能量 —— */
+    energy: 0,
+    energyMul: 1,
+    ultTier: 0,            // 0: 风暴 ×1.25；1: 超载后 ×1.5
+    ultEcho: false,        // 余震
+    ultTimer: 0,
+    echoTimer: 0,
+    echoPending: false,
+
+    /* —— 特殊奶蛙 / 暴击 —— */
+    critMult: 4,
+    bombDrop: false,
+    bombCount: 0,
+    goldBonus: 0
   };
 
   /* ---------------------------------------------------------
@@ -561,7 +608,7 @@
 
           if (minGap > MERGE_PAD || minGap === 1e9) continue;
 
-          if (a.tier === b.tier && it === 0) {
+          if (a.tier === b.tier && it === 0 && a.kind !== 'bomb' && b.kind !== 'bomb') {
             a.dead = true;
             b.dead = true;
             merges.push([a, b]);
@@ -697,6 +744,8 @@
         /* 两只神奶蛙 → 一起炸掉，拿一大笔奖励分（外加复活币；神之眷顾会加成）。
            注意：它同时清掉了两块最大的水果，是后期唯一的泄压阀，不能取消。
            分数的飘字不用 addScore 那个普通的，下面单独给了「大字」。 */
+        bumpCombo();
+        addEnergy(20);
         const gain = addScore(state.godBonus);
         burst(mx, my, MAX_TIER, 90, 560);
         burst(mx, my, MAX_TIER - 2, 42, 340);
@@ -719,6 +768,9 @@
           nt = tier + 2;
           baseGain = MERGE_SCORE[tier + 1] + MERGE_SCORE[nt];
         }
+        /* 金奶蛙：参与合成额外加分（合成后变成普通奶蛙） */
+        const golden = a.kind === 'golden' || b.kind === 'golden';
+        if (golden) baseGain += state.goldBonus;
         /* 高阶溢价：合成出 v6 及以上再 +50% */
         if (state.highTierBonus && nt >= 5) baseGain *= 1.5;   // 奶蛙 v6 = 索引 5
         /* 幸运金币 / 天降大奶蛙：固定加分 */
@@ -726,7 +778,15 @@
         if (nt >= 5) baseGain += state.v6Bonus;                // 奶蛙 v6 = 索引 5
         if (nt >= 7) baseGain += state.v8Bonus;                // 奶蛙 v8 = 索引 7
         if (nt >= 9) baseGain += state.topBonus;               // 奶蛙 v10 = 索引 9
-        /* 暴击：优先消耗保留的必暴次数，否则按概率自发触发，得分 ×4 */
+
+        /* 连击：本次合成就吃新层数的倍率（第一次合成为 ×1） */
+        bumpCombo();
+        baseGain *= comboMult();
+        /* 必杀风暴 / 余震乘区 */
+        if (state.ultTimer > 0) baseGain *= (state.ultTier ? 1.5 : 1.25);
+        if (state.echoTimer > 0) baseGain *= 1.5;
+
+        /* 暴击：优先消耗保留的必暴次数，否则按概率自发触发 */
         let crit = false;
         if (state.critCharges > 0) {
           state.critCharges--;
@@ -735,7 +795,7 @@
         } else if (state.critChance > 0 && Math.random() < state.critChance) {
           crit = true;
         }
-        if (crit) baseGain *= 4;
+        if (crit) baseGain *= state.critMult;
 
         const nb = makeBall(mx, my, nt, (a.vx + b.vx) * 0.5, (a.vy + b.vy) * 0.5 - 60);
         /* 贴着墙合成时，新水果更大，先夹回场地内，避免瞬间穿墙 */
@@ -749,14 +809,22 @@
 
         addScore(baseGain, mx, my);
         burst(mx, my, nt, 8 + nt * 2, 140 + nt * 22);
-        Sound.merge(nt);
+        if (golden) {
+          state.flash = Math.max(state.flash, 0.55);
+          state.shake = Math.max(state.shake, 0.45);
+          burst(mx, my, 4, 16, 300);
+        }
+        Sound.merge(nt, state.combo);
         haptic(6 + nt);
         if (crit) {
           state.shake = Math.max(state.shake, 0.85);
           state.flash = Math.max(state.flash, 0.9);
-          state.floats.push({ x: mx, y: my - 66, text: '暴击 ×4!', life: 1.5, big: true });
+          state.floats.push({ x: mx, y: my - 66, text: '暴击 ×' + state.critMult + '!', life: 1.5, big: true });
           Sound.bonus();
         }
+        /* 连锁反应：连击 ≥4 时每次合成再清掉场上最小 1 颗并 +12 分 */
+        if (state.chainBlast && state.combo >= 4) clearSmallest(1, 12);
+        addEnergy(1 + nt * 0.5);
         if (nt === MAX_TIER) state.flash = 1;
       }
     }
@@ -847,8 +915,9 @@
     return gained;
   }
 
-  /* 第 k 张卡的触发分数：20k(k+3) → 80, 200, 360, 560, 800, 1080 ... */
-  function cardThreshold(k) { return 20 * k * (k + 3); }
+  /* 第 k 张卡的触发分数：30k(k+3) → 120, 300, 540, 840, 1200, 1620 ...
+     （新卡让分数涨得更快，阈值同步 ×1.5，避免一局卡牌爆炸） */
+  function cardThreshold(k) { return 30 * k * (k + 3); }
 
   function queueCards() {
     while (state.score >= cardThreshold(state.cardsGiven + 1)) {
@@ -968,6 +1037,32 @@
         Sound.bonus();
       } },
 
+    { id: 'metronome', name: '节拍器', rarity: 'c', max: 2,
+      desc: '连击 +2 并激活连击窗口', extra: '连击窗口 +0.25 秒',
+      apply() {
+        state.comboWindow += 0.25;
+        addCombo(2);
+        state.flash = Math.max(state.flash, 0.35);
+      } },
+
+    { id: 'time_merchant', name: '时间商人', rarity: 'c', max: 2,
+      desc: '重抽次数 +1', extra: '本局有效',
+      apply() {
+        state.rerollsLeft += 1;
+        state.flash = Math.max(state.flash, 0.3);
+        Sound.card();
+      } },
+
+    { id: 'energy_core', name: '能量核心', rarity: 'c', max: 2,
+      desc: '必杀能量 +30', extra: '合成获得的能量 +25%',
+      apply() {
+        state.energy = Math.min(ULT_MAX, state.energy + 30);
+        state.energyMul = Math.round((state.energyMul + 0.25) * 100) / 100;
+        paintUlt();
+        state.flash = Math.max(state.flash, 0.35);
+        Sound.card();
+      } },
+
     /* —— 稀有 —— */
     { id: 'god_favor', name: '神之眷顾', rarity: 'r', max: 2,
       desc: '落下一颗 奶蛙 v6', extra: '双神奶蛙 +300 分，并额外 +1 枚复活币',
@@ -993,9 +1088,9 @@
       } },
 
     { id: 'revive_deal', name: '复活折扣', rarity: 'r', max: 1,
-      desc: '+1 枚复活币', extra: '复活币门槛 2000 → 1400 分',
+      desc: '+1 枚复活币', extra: '复活币门槛 3000 → 2000 分',
       apply() {
-        state.reviveStep = 1400;
+        state.reviveStep = 2000;
         state.reviveGiven = Math.floor(state.score / state.reviveStep);
         state.revives += 1;
         paintRevives(true);
@@ -1090,6 +1185,65 @@
         rollDice(false);
       } },
 
+    { id: 'aftertaste', name: '余韵', rarity: 'r', max: 1,
+      desc: '连击 +1', extra: '连击窗口 1.4→2.2 秒，每层加成 12%→18%',
+      apply() {
+        state.comboWindow += 0.8;
+        state.comboStep = 0.18;
+        addCombo(1);
+        state.flash = Math.max(state.flash, 0.4);
+      } },
+
+    { id: 'cheat', name: '老千', rarity: 'r', max: 1,
+      desc: '重抽次数 +2', extra: '之后每次重抽必出至少一张稀有及以上',
+      apply() {
+        state.rerollsLeft += 2;
+        state.rareReroll = true;
+        state.flash = Math.max(state.flash, 0.4);
+        Sound.card();
+      } },
+
+    { id: 'bomb_drop', name: '炸弹空投', rarity: 'r', max: 1,
+      desc: '中央落下一颗炸弹奶蛙（1.2 秒后爆炸）', extra: '之后每 5 次投放再落一颗炸弹',
+      apply() {
+        spawnBomb(W / 2);
+        state.bombDrop = true;
+        state.flash = Math.max(state.flash, 0.4);
+      } },
+
+    { id: 'chosen', name: '天选之人', rarity: 'r', max: 1,
+      desc: '落下一颗 奶蛙 v5', extra: '掉落池里 v4 / v5 的权重翻倍',
+      apply() {
+        dropBonusBall(W / 2, 4);
+        state.spawnHigh = true;
+        state.flash = Math.max(state.flash, 0.4);
+        Sound.bonus();
+      } },
+
+    { id: 'overload', name: '超载', rarity: 'r', max: 1,
+      desc: '能量槽立刻充满', extra: '大招风暴倍率 1.25 → 1.5',
+      apply() {
+        state.ultTier = 1;
+        state.energy = ULT_MAX;
+        paintUlt();
+        state.flash = Math.max(state.flash, 0.6);
+        state.shake = Math.max(state.shake, 0.4);
+        Sound.card();
+      } },
+
+    { id: 'echo', name: '回响', rarity: 'r', max: 1,
+      desc: '再触发一次上一张卡（+1 层）', extra: '没有可复制的卡则 +60 分',
+      apply() {
+        const prev = state.lastCardId ? CARDS.filter((c) => c.id === state.lastCardId)[0] : null;
+        if (prev && prev.id !== 'echo' && ownedStacks(prev.id) < prev.max) {
+          state.buffs[prev.id] = ownedStacks(prev.id) + 1;
+          prev.apply();
+          state.floats.push({ x: W / 2, y: 300, text: '↩ ' + prev.name, life: 1.4, big: true });
+        } else {
+          addScore(60, W / 2, 260, '+60', true);
+        }
+      } },
+
     /* —— 史诗 —— */
     { id: 'undying', name: '不屈', rarity: 'e', max: 1,
       desc: '清掉警戒线以上的奶蛙，获得 🛡 护盾', extra: '越线时自动免费复活 1 次',
@@ -1174,10 +1328,73 @@
         state.shake = Math.max(state.shake, 0.85);
         state.flash = Math.max(state.flash, 0.7);
         Sound.bonus();
+      } },
+
+    { id: 'chain_blast', name: '连锁反应', rarity: 'e', max: 1,
+      desc: '连击 +3 并震屏', extra: '连击 ≥4 时，每次合成额外清掉最小 1 颗并 +12 分',
+      apply() {
+        state.chainBlast = true;
+        addCombo(3);
+        state.shake = Math.max(state.shake, 0.6);
+        state.flash = Math.max(state.flash, 0.55);
+        Sound.bonus();
+      } },
+
+    { id: 'aftershock', name: '余震', rarity: 'e', max: 1,
+      desc: '立刻释放一次免费大招', extra: '大招结束后 5 秒内合成分数再 ×1.5',
+      apply() {
+        state.ultEcho = true;
+        activateUlt(true);
+      } },
+
+    { id: 'midas', name: '点石成金', rarity: 'e', max: 1,
+      desc: '把场上最大的一颗变成金奶蛙，并 +200 分', extra: '金奶蛙参与合成时额外 +150 分',
+      apply() {
+        makeGoldenLargest();
+        state.goldBonus = 150;
+        addScore(200, W / 2, 260, '+200', true);
+        state.shake = Math.max(state.shake, 0.7);
+        state.flash = Math.max(state.flash, 0.7);
+        Sound.bonus();
+      } },
+
+    { id: 'execute', name: '处刑时刻', rarity: 'e', max: 1,
+      desc: '获得 1 次暴击，暴击倍率 ×4 → ×7', extra: '之后所有暴击永久变为 ×7',
+      apply() {
+        state.critMult = 7;
+        state.critCharges += 1;
+        paintCrit(true);
+        state.flash = Math.max(state.flash, 0.55);
+        state.shake = Math.max(state.shake, 0.45);
+        Sound.bonus();
+      } },
+
+    { id: 'allin', name: '梭哈', rarity: 'e', max: 1,
+      desc: '50% 当前分数翻倍，50% 当前分数 −30%', extra: '所有得分 +10%',
+      apply() {
+        state.comboMul = Math.round((state.comboMul + 0.1) * 100) / 100;
+        const before = state.score;
+        if (Math.random() < 0.5) {
+          const gain = Math.max(30, before);
+          addScore(gain, W / 2, 260, '🎉 梭哈成功 +' + gain, true);
+          state.flash = Math.max(state.flash, 1.0);
+          state.shake = Math.max(state.shake, 0.85);
+          burst(W / 2, 260, 4, 30, 340);
+          Sound.bonus();
+        } else {
+          const loss = Math.round(before * 0.3);
+          state.score = before - loss;
+          if (scoreEl) { scoreEl.textContent = state.score; bump(scoreEl); }
+          state.flash = Math.max(state.flash, 0.5);
+          state.shake = Math.max(state.shake, 0.5);
+          state.floats.push({ x: W / 2, y: 260, text: '💸 梭哈失败 −' + loss, life: 1.7, big: true });
+          Sound.over();
+        }
       } }
   ];
 
   let cardOptions = [];
+  let banMode = false;
   let pickingCard = false;
   let pickedCard = null;
   let toastTimer = 0;
@@ -1322,6 +1539,137 @@
     }
   }
 
+  /* —— 连击 —— */
+
+  function bumpCombo() {
+    state.combo += 1;
+    state.comboTimer = state.comboWindow;
+    paintCombo(true);
+    if (state.combo >= 5) {
+      state.shake = Math.max(state.shake, Math.min(0.42, 0.08 + state.combo * 0.03));
+    }
+  }
+
+  function addCombo(n) {
+    state.combo += n;
+    state.comboTimer = state.comboWindow;
+    paintCombo(true);
+  }
+
+  function comboMult() {
+    return 1 + state.comboStep * Math.min(Math.max(state.combo - 1, 0), COMBO_CAP);
+  }
+
+  function paintCombo(pop) {
+    if (!comboBadge) return;
+    if (comboCountEl) comboCountEl.textContent = '×' + state.combo;
+    if (state.combo >= 2 && !state.over) {
+      comboBadge.hidden = false;
+      if (pop) {
+        comboBadge.classList.remove('pop');
+        void comboBadge.offsetWidth;
+        comboBadge.classList.add('pop');
+      }
+    } else {
+      comboBadge.hidden = true;
+      comboBadge.classList.remove('pop');
+    }
+  }
+
+  /* —— 必杀能量 —— */
+
+  function addEnergy(v) {
+    if (state.over) return;
+    state.energy = Math.min(ULT_MAX, state.energy + v * state.energyMul);
+    paintUlt(false);
+  }
+
+  function paintUlt() {
+    if (!ultBtn) return;
+    const pct = Math.min(100, Math.round(state.energy));
+    const ready = state.energy >= ULT_MAX && !state.over;
+    ultBtn.hidden = state.over || (!ready && state.energy <= 0);
+    ultBtn.classList.toggle('ready', ready);
+    ultBtn.style.setProperty('--pct', pct + '%');
+    if (ultLabel) ultLabel.textContent = ready ? '释放风暴' : pct + '%';
+  }
+
+  function activateUlt(free) {
+    if (state.over) return false;
+    if (!free) {
+      if (state.paused || state.energy < ULT_MAX) return false;
+      state.energy = 0;
+    }
+    clearAboveDanger();
+    dropBonusBall(W / 2, 5);            /* 落下一颗 奶蛙 v6 */
+    state.ultTimer = ULT_TIME;
+    if (state.ultEcho) state.echoPending = true;
+    state.shake = Math.max(state.shake, 1.0);
+    state.flash = Math.max(state.flash, 1.1);
+    state.freeze = Math.max(state.freeze, FREEZE_MS / 1000);
+    showToast('⚡ 奶蛙风暴', '清掉线上奶蛙 · ' + ULT_TIME + ' 秒内合成分数 ×' + (state.ultTier ? '1.5' : '1.25'), 'e');
+    Sound.bonus();
+    paintUlt();
+    return true;
+  }
+
+  /* —— 炸弹奶蛙 / 金奶蛙 —— */
+
+  function spawnBomb(x) {
+    const tier = 2;
+    const r = FRUITS[tier].r;
+    const b = makeBall(clamp(x, WALL + r + 1, W - WALL - r - 1), Math.max(DROP_Y, r + 6), tier, 0, 120);
+    b.kind = 'bomb';
+    b.fuse = 1.2;
+    state.balls.push(b);
+    Sound.drop();
+    return b;
+  }
+
+  function explodeBomb(b) {
+    const R = 132;
+    let cleared = 0;
+    for (let i = state.balls.length - 1; i >= 0; i--) {
+      const o = state.balls[i];
+      if (o === b || o.dead) continue;
+      const dx = o.x - b.x;
+      const dy = o.y - b.y;
+      const rr = R + o.r * 0.5;
+      if (dx * dx + dy * dy > rr * rr) continue;
+      if (o.kind === 'bomb') { o.fuse = Math.min(o.fuse || 0.15, 0.15); continue; }   /* 连锁引爆 */
+      burst(o.x, o.y, o.tier, 10, 250);
+      state.balls.splice(i, 1);
+      cleared++;
+    }
+    const self = state.balls.indexOf(b);
+    if (self >= 0) state.balls.splice(self, 1);
+    burst(b.x, b.y, 4, 44, 480);
+    state.particles.push({ x: b.x, y: b.y, vx: 0, vy: 0, r: 26, life: 1, decay: 2.6, color: '#ffb347' });
+    state.shake = Math.max(state.shake, 0.95);
+    state.flash = Math.max(state.flash, 0.8);
+    state.freeze = Math.max(state.freeze, FREEZE_MS / 1000);
+    if (cleared > 0) addScore(cleared * 8, b.x, b.y - 40, '+' + (cleared * 8));
+    Sound.bonus();
+  }
+
+  function makeGoldenLargest() {
+    let top = null;
+    for (let i = 0; i < state.balls.length; i++) {
+      const b = state.balls[i];
+      if (b.dead || b.kind === 'bomb' || b.kind === 'golden') continue;
+      if (!top || b.r > top.r) top = b;
+    }
+    if (top) {
+      top.kind = 'golden';
+      top.popAt = performance.now();
+      return top;
+    }
+    dropBonusBall(W / 2, 3);
+    const nb = state.balls[state.balls.length - 1];
+    if (nb) { nb.kind = 'golden'; nb.popAt = performance.now(); }
+    return nb;
+  }
+
   /* 棋盘顶部横幅：选卡 / 触发时的即时文字反馈 */
   function showToast(title, desc, rarity) {
     if (!buffToast) return;
@@ -1356,15 +1704,21 @@
   /* —— 抽卡 —— */
 
   function cardAvailable(card, used) {
+    if (state.banned && state.banned[card.id]) return false;
     return ownedStacks(card.id) < card.max && !(used && used[card.id]);
   }
 
-  /* 抽 n 张不重复的卡：先按序号掷稀有度（1–2 张不出史诗），再在对应池里随机 */
-  function drawCards(n, ordinal) {
+  /* 抽 n 张不重复的卡：先按序号掷稀有度（1–2 张不出史诗），再在对应池里随机。
+     excludeIds：重抽/封禁时把旧三张先排除，尽量不出现重复
+     forceRare：老千的效果，保证至少一张稀有及以上 */
+  function drawCards(n, ordinal, excludeIds, forceRare) {
     const weights = ordinal <= 2 ? [0.75, 0.25, 0]
                   : ordinal <= 5 ? [0.55, 0.35, 0.10]
                   : [0.40, 0.40, 0.20];
     const used = {};
+    if (excludeIds) {
+      for (let i = 0; i < excludeIds.length; i++) used[excludeIds[i]] = true;
+    }
     const out = [];
     const poolOf = (rar) => CARDS.filter((c) => c.rarity === rar && cardAvailable(c, used));
 
@@ -1382,12 +1736,17 @@
       out.push(pick);
     }
 
-    /* 至少给一张普通，免得三张全是高阶卡没得选 */
-    if (out.length && !out.some((c) => c.rarity === 'c')) {
+    /* 至少给一张普通，免得三张全是高阶卡没得选（老千的保底稀有重抽不适用） */
+    if (!forceRare && out.length && !out.some((c) => c.rarity === 'c')) {
       const commons = poolOf('c');
       if (commons.length) {
         out[out.length - 1] = commons[Math.floor(Math.random() * commons.length)];
       }
+    }
+    /* 老千：重抽必出至少一张稀有及以上 */
+    if (forceRare && out.length && !out.some((c) => c.rarity !== 'c')) {
+      const highs = CARDS.filter((c) => c.rarity !== 'c' && cardAvailable(c, null) && !out.some((o) => o.id === c.id));
+      if (highs.length) out[out.length - 1] = highs[Math.floor(Math.random() * highs.length)];
     }
     return out;
   }
@@ -1445,6 +1804,78 @@
     overBuffs.hidden = ownedChipsInto(overBuffChips) === 0;
   }
 
+  /* 把一组选项填到三个槽位里 */
+  function showCardOptions(options) {
+    cardOptions = options;
+    cardBtns.forEach((btn, i) => {
+      const card = options[i];
+      if (!card) {
+        btn.hidden = true;
+        btn.classList.remove('rar-c', 'rar-r', 'rar-e', 'is-picked', 'is-dim');
+        btn.dataset.cardId = '';
+        return;
+      }
+      fillCardButton(btn, card);
+    });
+  }
+
+  function paintCardFoot() {
+    if (cardRerollBtn) {
+      cardRerollBtn.textContent = '重抽 · 剩 ' + state.rerollsLeft;
+      cardRerollBtn.disabled = state.rerollsLeft <= 0;
+    }
+    if (cardBanBtn) {
+      cardBanBtn.textContent = banMode ? '取消封禁' : ('封禁 · 剩 ' + state.bansLeft);
+      cardBanBtn.disabled = !banMode && state.bansLeft <= 0;
+    }
+    if (cardNote) {
+      cardNote.textContent = banMode
+        ? '🚫 点一张卡牌封禁：本局不再出现'
+        : '游戏已暂停 · 选完立即生效并继续';
+    }
+  }
+
+  function setBanMode(on) {
+    banMode = !!on;
+    if (cardModal) cardModal.classList.toggle('ban-mode', banMode);
+    paintCardFoot();
+  }
+
+  function onBanCard(index) {
+    if (!state.paused || pickingCard) return;
+    const card = cardOptions[index];
+    if (!card) return;
+    state.banned[card.id] = true;
+    state.bansLeft = Math.max(0, state.bansLeft - 1);
+    setBanMode(false);
+    const exclude = cardOptions.map((c) => c.id);
+    const options = drawCards(3, state.cardsOffered, exclude);
+    if (options.length) {
+      showCardOptions(options);
+      Sound.drop();
+    } else {
+      closeCardPick();
+    }
+  }
+
+  function onBanToggle() {
+    if (!state.paused || pickingCard) return;
+    if (!banMode && state.bansLeft <= 0) return;
+    setBanMode(!banMode);
+  }
+
+  function onRerollCard() {
+    if (!state.paused || pickingCard || state.rerollsLeft <= 0) return;
+    setBanMode(false);
+    const exclude = cardOptions.map((c) => c.id);
+    const options = drawCards(3, state.cardsOffered, exclude, state.rareReroll);
+    if (!options.length) return;            /* 卡池见底：不扣次数 */
+    state.rerollsLeft--;
+    showCardOptions(options);
+    paintCardFoot();
+    Sound.card();
+  }
+
   /* —— 弹窗流程 —— */
 
   function openCardPick() {
@@ -1466,18 +1897,11 @@
     hideToast();
     pickingCard = false;
     pickedCard = null;
-    cardOptions = options;
-    cardBtns.forEach((btn, i) => {
-      const card = options[i];
-      if (!card) {
-        btn.hidden = true;
-        btn.classList.remove('rar-c', 'rar-r', 'rar-e', 'is-picked', 'is-dim');
-        btn.dataset.cardId = '';
-        return;
-      }
-      fillCardButton(btn, card);
-    });
+    banMode = false;
+    if (cardModal) cardModal.classList.remove('ban-mode');
+    showCardOptions(options);
     if (cardSub) cardSub.textContent = '第 ' + state.cardsOffered + ' 张 · 当前 ' + state.score + ' 分 · 选一张当场生效';
+    paintCardFoot();
 
     state.paused = true;
     try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e) { /* 忽略 */ }
@@ -1491,6 +1915,8 @@
     cardOptions = [];
     pickingCard = false;
     pickedCard = null;
+    banMode = false;
+    if (cardModal) cardModal.classList.remove('ban-mode');
     if (cardGrid) cardGrid.classList.remove('picking');
     cardBtns.forEach((btn) => btn.classList.remove('is-picked', 'is-dim'));
     if (cardModal) {
@@ -1514,6 +1940,7 @@
     if (state.dice && card.id !== 'dice') rollDice(true);
     state.buffs[card.id] = ownedStacks(card.id) + 1;
     card.apply();
+    state.lastCardId = card.id;      /* 「回响」在 apply 里读的是上一张，所以写在后面 */
     paintBuffs();
   }
 
@@ -1528,6 +1955,7 @@
 
   function onPickCard(index) {
     if (!state.paused || pickingCard) return;
+    if (banMode) { onBanCard(index); return; }
     const card = cardOptions[index];
     if (!card) return;
     pickingCard = true;
@@ -1549,6 +1977,7 @@
 
   function onSkipCard() {
     if (!state.paused || pickingCard) return;
+    setBanMode(false);
     closeCardPick();
     addScore(SKIP_BONUS, W / 2, 210, '+' + SKIP_BONUS + ' 跳过', true);
     Sound.drop();
@@ -1557,7 +1986,10 @@
   if (cardModal) {
     cardBtns.forEach((btn, i) => btn.addEventListener('click', () => onPickCard(i)));
     if (cardSkipBtn) cardSkipBtn.addEventListener('click', onSkipCard);
+    if (cardRerollBtn) cardRerollBtn.addEventListener('click', onRerollCard);
+    if (cardBanBtn) cardBanBtn.addEventListener('click', onBanToggle);
   }
+  if (ultBtn) ultBtn.addEventListener('click', () => activateUlt(false));
 
   /* ---------------------------------------------------------
    *  投放 & 控制
@@ -1599,6 +2031,12 @@
         queueAirdrop(tx, tier, 0.45);
       }
     }
+
+    /* 炸弹空投：之后每 5 次投放再落一颗炸弹 */
+    if (state.bombDrop) {
+      state.bombCount++;
+      if (state.bombCount % 5 === 0) spawnBomb(clamp(state.aimX, 40, W - 40));
+    }
   }
 
   /* ---------------------------------------------------------
@@ -1609,7 +2047,7 @@
     let danger = false;
     for (let i = 0; i < state.balls.length; i++) {
       const b = state.balls[i];
-      if (b.dead || !b.landed) continue;
+      if (b.dead || !b.landed || b.kind === 'bomb') continue;
       const top = b.y - b.r;
 
       if (top < state.dangerY) {
@@ -1687,6 +2125,8 @@
     }
 
     state.over = true;
+    paintUlt();
+    paintCombo(false);
     finalScoreEl.textContent = state.score;
     finalBestEl.textContent = state.best;
     Sound.over();
@@ -1706,6 +2146,7 @@
     state.ready = true;
     state.cooldown = 0;
     state.flash = 0.6;               // 闪一下，让玩家知道救回来了
+    paintUlt();
     if (revivePromptEl) revivePromptEl.hidden = true;
     if (overlayEl) overlayEl.classList.remove('show');
     paintRevives(false);
@@ -1764,9 +2205,33 @@
     state.v6Bonus = 0;
     state.topBonus = 0;
     state.dice = false;
+    state.combo = 0;
+    state.comboTimer = 0;
+    state.comboWindow = COMBO_WINDOW;
+    state.comboStep = COMBO_STEP;
+    state.chainBlast = false;
+    state.lastCardId = null;
+    state.rerollsLeft = 2;
+    state.bansLeft = 1;
+    state.banned = {};
+    state.spawnHigh = false;
+    state.rareReroll = false;
+    state.energy = 0;
+    state.energyMul = 1;
+    state.ultTier = 0;
+    state.ultEcho = false;
+    state.ultTimer = 0;
+    state.echoTimer = 0;
+    state.echoPending = false;
+    state.critMult = 4;
+    state.bombDrop = false;
+    state.bombCount = 0;
+    state.goldBonus = 0;
     hideToast();
     paintShield(false);
     paintCrit(false);
+    paintCombo(false);
+    paintUlt();
     paintBuffs();
 
     state.pending = pickSpawnTier();
@@ -1974,9 +2439,82 @@
         if (t < 1) scale = 1 + 0.28 * (1 - t);
         else b.popAt = 0;
       }
+      if (b.kind === 'bomb') {
+        drawBomb(b, now);
+        continue;
+      }
       const shape = b.sq > 0.004 ? { a: b.sqA, k: b.sq } : null;
       drawFruit(ctx, b.x, b.y, b.r, b.tier, b.angle, scale, shape);
+      if (b.kind === 'golden') {
+        /* 金奶蛙：流动的金色光环 + 两颗小星 */
+        ctx.save();
+        ctx.globalAlpha = 0.72 + 0.25 * Math.sin(now / 170);
+        ctx.strokeStyle = '#ffd24a';
+        ctx.lineWidth = Math.max(3, b.r * 0.12);
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.r * 0.94, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+        starSparkle(b.x - b.r * 0.45, b.y - b.r * 0.5, Math.max(4, b.r * 0.24), now, 0);
+        starSparkle(b.x + b.r * 0.4, b.y - b.r * 0.28, Math.max(3, b.r * 0.17), now, 1.7);
+      }
     }
+  }
+
+  /* 四角星闪光（金奶蛙用） */
+  function starSparkle(x, y, s, now, phase) {
+    const k = 0.55 + 0.45 * Math.sin(now / 150 + phase);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(s * k, s * k);
+    ctx.fillStyle = 'rgba(255,240,170,.95)';
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const rr = i % 2 === 0 ? 1 : 0.36;
+      const a = (Math.PI / 4) * i;
+      const px = Math.cos(a) * rr;
+      const py = Math.sin(a) * rr;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /* 炸弹奶蛙：黑球 + 引信火花 + 倒计时环 */
+  function drawBomb(b, now) {
+    const r = b.r;
+    const fuse = b.fuse === undefined ? 0 : b.fuse;
+    const blink = fuse < 0.45 ? (Math.sin(now / 45) > 0 ? 0.9 : 0.2) : 0.35;
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    const g = ctx.createRadialGradient(-r * 0.3, -r * 0.35, r * 0.1, 0, 0, r);
+    g.addColorStop(0, '#5a5f6e');
+    g.addColorStop(1, '#1c1f29');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.35)';
+    ctx.beginPath();
+    ctx.ellipse(-r * 0.32, -r * 0.38, r * 0.22, r * 0.14, -0.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#c98b3a';
+    ctx.lineWidth = Math.max(2.5, r * 0.12);
+    ctx.beginPath();
+    ctx.moveTo(r * 0.18, -r * 0.82);
+    ctx.quadraticCurveTo(r * 0.55, -r * 1.15, r * 0.42, -r * 1.32);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,' + Math.round(120 + 100 * blink) + ',40,' + (0.55 + 0.45 * blink) + ')';
+    ctx.beginPath();
+    ctx.arc(r * 0.42, -r * 1.36, r * 0.2 + r * 0.1 * blink, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,90,80,' + (0.5 + 0.4 * Math.sin(now / 90)) + ')';
+    ctx.lineWidth = Math.max(2, r * 0.08);
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.78, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, fuse) / 1.2);
+    ctx.stroke();
+    ctx.restore();
   }
 
   function drawAim() {
@@ -2133,6 +2671,31 @@
       if (state.cooldown <= 0) state.ready = true;
     }
 
+    /* 连击窗口倒数：超时清空连击 */
+    if (state.comboTimer > 0) {
+      state.comboTimer -= dt;
+      if (state.comboTimer <= 0) {
+        state.comboTimer = 0;
+        if (state.combo > 0) { state.combo = 0; paintCombo(false); }
+      }
+    }
+
+    /* 必杀风暴 / 余震计时 */
+    if (state.ultTimer > 0) {
+      state.ultTimer -= dt;
+      if (state.ultTimer <= 0) {
+        state.ultTimer = 0;
+        if (state.echoPending) {
+          state.echoPending = false;
+          state.echoTimer = 5;
+          showToast('⚡ 余震', '5 秒内合成分数再 ×1.5', 'e');
+        }
+      }
+    } else if (state.echoTimer > 0) {
+      state.echoTimer -= dt;
+      if (state.echoTimer <= 0) state.echoTimer = 0;
+    }
+
     /* 延迟空投（双生掉落的补落） */
     if (state.airdropQueue.length) {
       for (let i = 0; i < state.airdropQueue.length; i++) state.airdropQueue[i].t -= dt;
@@ -2147,6 +2710,18 @@
     /* 物理：子步细分，保证小水果不被穿透 */
     const sub = dt / SUBSTEPS;
     for (let s = 0; s < SUBSTEPS; s++) stepPhysics(sub);
+
+    /* 炸弹奶蛙引信（爆炸会清场，放在判负和发卡之前处理） */
+    let bombs = null;
+    for (let i = 0; i < state.balls.length; i++) {
+      const b = state.balls[i];
+      if (b.kind !== 'bomb' || b.dead) continue;
+      b.fuse -= dt;
+      if (b.fuse <= 0) { if (!bombs) bombs = []; bombs.push(b); }
+    }
+    if (bombs) {
+      for (let i = 0; i < bombs.length; i++) explodeBomb(bombs[i]);
+    }
 
     if (state.pendingCards > 0) { openCardPick(); return; }
 
@@ -2249,6 +2824,9 @@
     } else if (e.code === 'Space' || e.code === 'Enter' || e.code === 'ArrowDown') {
       /* 空格/回车只在局内投放；结束后不再用它们重开（免得手快连着开新局） */
       if (!state.over) { tryDrop(); e.preventDefault(); }
+    } else if (e.code === 'KeyE') {
+      if (!state.over && !state.paused) activateUlt(false);
+      e.preventDefault();
     } else if (e.code === 'KeyR') {
       reset();
       e.preventDefault();
@@ -2417,5 +2995,8 @@
                      pickCard: onPickCard, skipCard: onSkipCard, paintBuffs, tidyBoard,
                      applyCard, clearSmallest, clearAboveDanger, upgradeBalls, dropBonusBall,
                      paintShield, queueAirdrop, showToast, paintCrit, rollDice,
+                     bumpCombo, addCombo, comboMult, paintCombo, addEnergy, paintUlt, activateUlt,
+                     spawnBomb, explodeBomb, makeGoldenLargest, onRerollCard, onBanToggle, onBanCard,
+                     paintCardFoot,
                      blurReady: () => !!blurImg };
 })();

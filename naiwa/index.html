@@ -12,7 +12,7 @@
 <!-- ↓ Monetag 站点验证：把后台给的 meta 标签粘在下面这一行 ↓ -->
 
 <title>合成大奶娃</title>
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 
@@ -40,11 +40,19 @@
       <span aria-hidden="true">💥</span><span id="critCount">×1</span>
     </div>
 
+    <!-- 连击（≥2 层时显示） -->
+    <div class="combo-chip" id="comboBadge" hidden>
+      <span aria-hidden="true">🔥</span><span id="comboCount">×2</span><span class="combo-word">连击</span>
+    </div>
+
     <!-- 选卡 / 触发时的即时横幅 -->
     <div class="buff-toast" id="buffToast" hidden>
       <span class="buff-toast-name" id="buffToastName"></span>
       <span class="buff-toast-desc" id="buffToastDesc"></span>
     </div>
+
+    <!-- 必杀能量：平时是进度条，能量满后变成可点的「释放风暴」 -->
+    <button class="ult-btn" id="ultBtn" type="button" hidden aria-label="必杀：奶蛙风暴">⚡ <span id="ultLabel">0%</span></button>
 
     <div class="overlay" id="overlay">
       <div class="dialog">
@@ -127,8 +135,10 @@
     </div>
 
     <p class="tips">
-      移动瞄准 · 点击 / 松手投放 · ←→ 微调 · 空格投放 · R 重开<br>
-      每达分数弹出<strong>三选一增强</strong>（可跳过 +80 分）· 每 <strong>2000 分</strong>一枚<strong>复活币</strong>
+      移动瞄准 · 点击 / 松手投放 · ←→ 微调<br>
+      空格投放 · E 大招 · R 重开<br>
+      <strong>三选一增强</strong>：可重抽 / 封禁 / 跳过 +80 分<br>
+      每 <strong>3000 分</strong>攒一枚<strong>复活币</strong>
     </p>
 
   </aside>
@@ -238,8 +248,12 @@
       </button>
     </div>
     <footer class="card-foot">
-      <span class="card-foot-note">游戏已暂停 · 选完立即生效并继续</span>
-      <button class="btn" id="cardSkipBtn" type="button">跳过 · +80 分</button>
+      <span class="card-foot-note" id="cardNote">游戏已暂停 · 选完立即生效并继续</span>
+      <div class="card-foot-btns">
+        <button class="btn" id="cardRerollBtn" type="button">重抽 · 剩 2</button>
+        <button class="btn" id="cardBanBtn" type="button">封禁 · 剩 1</button>
+        <button class="btn" id="cardSkipBtn" type="button">跳过 · +80 分</button>
+      </div>
     </footer>
   </div>
 </div>
@@ -248,7 +262,7 @@
 <script src="assets/fruits/parts.js"></script>
 <!-- 极模糊占位图（内联 data URL，由 tools/make_blur.py 产出）：贴图没到位时先画它 -->
 <script src="assets/fruits/blur.js"></script>
-<script src="game.js?v=10"></script>
+<script src="game.js?v=11"></script>
 <!-- 作者简介 -->
 <script src="about.js"></script>
 </body>
