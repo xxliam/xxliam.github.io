@@ -774,3 +774,23 @@
   font-weight: bold;
   white-space: nowrap;
 }
+
+@include media("<sm") {
+  .post-content .post-game-entry .game-entry-btn {
+    gap: rem(10px);
+    padding: rem(12px) rem(14px);
+  }
+
+  .post-content .post-game-entry .game-entry-ico {
+    font-size: rem(22px);
+  }
+
+  .post-content .post-game-entry .game-entry-text strong {
+    font-size: rem(16px);
+    letter-spacing: 0;
+  }
+
+  .post-content .post-game-entry .game-entry-go {
+    display: none;
+  }
+}
