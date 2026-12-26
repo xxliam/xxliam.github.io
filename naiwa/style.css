@@ -888,12 +888,15 @@ body {
 }
 
 
-/* ---------------- iOS 投放轻震层 ---------------- */
+/* ---------------- 按钮触觉覆盖层（iOS） ---------------- */
+
+.ios-haptic-host {
+  position: relative;
+}
 
 /* 透明原生 switch：真实点按/松手时触发 Taptic Engine。
-   不要设置 appearance: none，否则不触发触觉。
-   不加 z-index，靠 DOM 顺序放在 .overlay 之前：盖住画布、低于结算弹窗。 */
-.ios-haptic-layer {
+   不要设置 appearance: none，否则不触发触觉。 */
+.ios-haptic-pad {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -903,5 +906,5 @@ body {
   border: 0;
   opacity: 0;
   cursor: pointer;
-  touch-action: none;
+  touch-action: manipulation;
 }

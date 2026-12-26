@@ -232,35 +232,46 @@
   }
 
   /* ---------------------------------------------------------
-   *  iOS 触觉反馈
-   *  Safari 没有 navigator.vibrate；iOS 17.4+ 唯一途径是真实点按
-   *  <input type="checkbox" switch> 触发 Taptic Engine
-   *  （iOS 26.5+ 脚本模拟点击无效，必须手指直接落在开关上）。
-   *  在棋盘上盖一层透明开关，让「松手投放」的那一下自带轻震。
+   *  按钮触觉反馈
+   *  · Android 等支持 navigator.vibrate 的浏览器：点任意按钮轻震。
+   *  · iOS Safari 没有 vibrate；给每个 <button> 盖一层透明原生 switch，
+   *    真实点按松手时触发 Taptic Engine
+   *    （iOS 17.4+ 支持；iOS 26.5+ 脚本模拟点击无效，必须真实手指点按）。
+   *    点中覆盖层后把这次点击转交给原按钮，保证按钮功能只触发一次。
    * ------------------------------------------------------- */
 
   const IS_IOS = /iP(hone|ad|od)/.test((navigator.platform || '') + ' ' + (navigator.userAgent || '')) ||
                  (/Macintosh/.test(navigator.userAgent || '') && navigator.maxTouchPoints > 1);
-  let iosHapticInput = null;
 
-  function setupIosHaptic() {
-    if (!IS_IOS || !overlayEl) return;
-    const input = document.createElement('input');
-    input.type = 'checkbox';
-    input.setAttribute('switch', '');
-    input.className = 'ios-haptic-layer';
-    input.tabIndex = -1;
-    input.setAttribute('aria-hidden', 'true');
-    input.autocomplete = 'off';
-    stage.insertBefore(input, overlayEl);   /* 放在结束遮罩前面，结算弹窗还能正常点 */
-    iosHapticInput = input;
-    syncHapticLayer();
-  }
+  function setupButtonHaptics() {
+    if (IS_IOS) {
+      document.querySelectorAll('button').forEach((btn) => {
+        if (btn.querySelector('.ios-haptic-pad')) return;
+        const pad = document.createElement('input');
+        pad.type = 'checkbox';
+        pad.setAttribute('switch', '');
+        pad.className = 'ios-haptic-pad';
+        pad.tabIndex = -1;
+        pad.setAttribute('aria-hidden', 'true');
+        pad.autocomplete = 'off';
+        btn.classList.add('ios-haptic-host');
+        pad.addEventListener('click', (e) => {
+          e.stopPropagation();   /* 阻止这次点击继续冒泡到按钮 */
+          btn.click();           /* 不 preventDefault：switch 正常切换才会触发 Taptic；再替用户点一次按钮 */
+        });
+        btn.appendChild(pad);
+      });
+    }
 
-  function syncHapticLayer() {
-    if (!iosHapticInput) return;
-    /* 静音（音量为 0）时让点击穿过去，不给触觉 */
-    iosHapticInput.style.display = Sound.volume > 0 ? '' : 'none';
+    /* 支持 Vibration API 的设备：任意按钮点击轻震（iOS 没有 vibrate，自动跳过） */
+    document.addEventListener('click', (e) => {
+      const t = e.target;
+      const btn = t && t.closest ? t.closest('button') : null;
+      if (!btn || btn.disabled) return;
+      if (navigator.vibrate) {
+        try { navigator.vibrate(10); } catch (err) { /* 忽略 */ }
+      }
+    }, { passive: true });
   }
 
   /* ---------------------------------------------------------
@@ -739,7 +750,6 @@
     state.pending = state.next;
     state.next = pickSpawnTier(state.pending);   // 和当前这颗不一样
     Sound.drop();
-    haptic(12);                              /* 投放轻震（Android；iOS 走上层 switch 的 Taptic） */
     drawNext();
     if (state.balls.length > 90) state.balls = state.balls.filter(b => !b.dead);
   }
@@ -1283,11 +1293,10 @@
     moveAim(pointerToX(e.clientX));
     if (e.pointerType === 'touch') {
       touchAiming = true;
-      /* 手指滑出棋盘也能收到 pointerup。
-         iOS 触觉层是 <input switch>，只有让点击落在它身上才会触发 Taptic，
-         所以捕获实际 target（input / canvas）而不是 stage。 */
-      const cap = (e.target && e.target.setPointerCapture) ? e.target : stage;
-      try { cap.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+      /* 手指滑出棋盘也能收到 pointerup */
+      if (stage.setPointerCapture) {
+        try { stage.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+      }
     } else {
       tryDrop();
     }
@@ -1310,7 +1319,6 @@
   function isTyping(e) {
     const t = e.target;
     if (!t) return false;
-    if (t === iosHapticInput) return false;   /* 透明触觉层拿到焦点不算在打字 */
     const tag = (t.tagName || '').toLowerCase();
     return tag === 'input' || tag === 'textarea' || t.isContentEditable === true;
   }
@@ -1346,7 +1354,6 @@
       volumeRange.setAttribute('aria-valuetext', pct + '%');
     }
     if (volumeValue) volumeValue.textContent = pct + '%';
-    syncHapticLayer();
   }
 
   function openSettings() {
@@ -1471,7 +1478,7 @@
     window.addEventListener('resize', resizeCanvas);
     window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 120));
 
-    setupIosHaptic();
+    setupButtonHaptics();
     paintVolume();
 
     /* 越线那一屏的两个按钮 */
