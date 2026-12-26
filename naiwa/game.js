@@ -859,7 +859,7 @@
       } },
 
     { id: 'calm', name: '冷静', rarity: 'c', max: 2,
-      desc: '棋盘空间 +16px（警戒线抬高）', extra: '本局有效，可叠加',
+      desc: '警戒线上移 16px', extra: '本局有效，可叠加',
       apply() {
         state.dangerY -= 16;             /* y 变小 = 线往顶部移，危险区变小 = 空间更多 */
         pulseDanger();
