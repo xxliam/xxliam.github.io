@@ -232,6 +232,38 @@
   }
 
   /* ---------------------------------------------------------
+   *  iOS 触觉反馈
+   *  Safari 没有 navigator.vibrate；iOS 17.4+ 唯一途径是真实点按
+   *  <input type="checkbox" switch> 触发 Taptic Engine
+   *  （iOS 26.5+ 脚本模拟点击无效，必须手指直接落在开关上）。
+   *  在棋盘上盖一层透明开关，让「松手投放」的那一下自带轻震。
+   * ------------------------------------------------------- */
+
+  const IS_IOS = /iP(hone|ad|od)/.test((navigator.platform || '') + ' ' + (navigator.userAgent || '')) ||
+                 (/Macintosh/.test(navigator.userAgent || '') && navigator.maxTouchPoints > 1);
+  let iosHapticInput = null;
+
+  function setupIosHaptic() {
+    if (!IS_IOS || !overlayEl) return;
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.setAttribute('switch', '');
+    input.className = 'ios-haptic-layer';
+    input.tabIndex = -1;
+    input.setAttribute('aria-hidden', 'true');
+    input.autocomplete = 'off';
+    stage.insertBefore(input, overlayEl);   /* 放在结束遮罩前面，结算弹窗还能正常点 */
+    iosHapticInput = input;
+    syncHapticLayer();
+  }
+
+  function syncHapticLayer() {
+    if (!iosHapticInput) return;
+    /* 静音（音量为 0）时让点击穿过去，不给触觉 */
+    iosHapticInput.style.display = Sound.volume > 0 ? '' : 'none';
+  }
+
+  /* ---------------------------------------------------------
    *  画布尺寸
    * ------------------------------------------------------- */
 
@@ -707,6 +739,7 @@
     state.pending = state.next;
     state.next = pickSpawnTier(state.pending);   // 和当前这颗不一样
     Sound.drop();
+    haptic(12);                              /* 投放轻震（Android；iOS 走上层 switch 的 Taptic） */
     drawNext();
     if (state.balls.length > 90) state.balls = state.balls.filter(b => !b.dead);
   }
@@ -1250,10 +1283,11 @@
     moveAim(pointerToX(e.clientX));
     if (e.pointerType === 'touch') {
       touchAiming = true;
-      /* 手指滑出棋盘也能收到 pointerup */
-      if (stage.setPointerCapture) {
-        try { stage.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
-      }
+      /* 手指滑出棋盘也能收到 pointerup。
+         iOS 触觉层是 <input switch>，只有让点击落在它身上才会触发 Taptic，
+         所以捕获实际 target（input / canvas）而不是 stage。 */
+      const cap = (e.target && e.target.setPointerCapture) ? e.target : stage;
+      try { cap.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
     } else {
       tryDrop();
     }
@@ -1276,6 +1310,7 @@
   function isTyping(e) {
     const t = e.target;
     if (!t) return false;
+    if (t === iosHapticInput) return false;   /* 透明触觉层拿到焦点不算在打字 */
     const tag = (t.tagName || '').toLowerCase();
     return tag === 'input' || tag === 'textarea' || t.isContentEditable === true;
   }
@@ -1311,6 +1346,7 @@
       volumeRange.setAttribute('aria-valuetext', pct + '%');
     }
     if (volumeValue) volumeValue.textContent = pct + '%';
+    syncHapticLayer();
   }
 
   function openSettings() {
@@ -1435,6 +1471,7 @@
     window.addEventListener('resize', resizeCanvas);
     window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 120));
 
+    setupIosHaptic();
     paintVolume();
 
     /* 越线那一屏的两个按钮 */

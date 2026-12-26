@@ -886,3 +886,22 @@ body {
   .stage { height: 92vh; }
   .chain-box { display: none; }
 }
+
+
+/* ---------------- iOS 投放轻震层 ---------------- */
+
+/* 透明原生 switch：真实点按/松手时触发 Taptic Engine。
+   不要设置 appearance: none，否则不触发触觉。
+   不加 z-index，靠 DOM 顺序放在 .overlay 之前：盖住画布、低于结算弹窗。 */
+.ios-haptic-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+  touch-action: none;
+}
