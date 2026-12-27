@@ -2386,6 +2386,10 @@
       return;
     }
 
+    /* 缩略图还在解码（通常一两帧）：先留空，等它到位再画；
+       否则会先闪一下下面兜底二的「圆形水果」，刷新时就是那一瞬间的圆水果。 */
+    if (blurPending) { c.restore(); return; }
+
     /* —— 兜底二：连缩略图都没有（blur.js 被拦了）才画程序化的圆形水果 —— */
     /* 主体 */
     const g = c.createRadialGradient(-r * 0.34, -r * 0.40, r * 0.12, 0, 0, r * 1.12);
@@ -3031,12 +3035,18 @@
   const SPRITE_RETRY = 3;      // 每个素材最多试几次
 
   let blurImg = null;          // 极模糊占位图（内联 data URL，秒到）
+  let blurPending = false;     // 缩略图正在解码：这期间先别画「兜底二」的圆水果
   const blurCfg = window.FRUIT_BLUR || null;
 
   function loadBlur() {
     if (!blurCfg || !blurCfg.src) return;
+    blurPending = true;
     const im = new Image();
-    im.onload = () => { blurImg = im; };
+    /* 解码完成（通常一两帧）就把「下一个」预览也重画一遍：
+       以前这里只赋值不刷新，预览框会一直停在兜底二那个圆形水果上，
+       直到贴图下载完才变 —— 刷新后第一秒看到「一张圆的水果」就是这个原因。 */
+    im.onload = () => { blurImg = im; blurPending = false; refreshPreviews(); };
+    im.onerror = () => { blurPending = false; refreshPreviews(); };
     im.src = blurCfg.src;
   }
 
@@ -3151,8 +3161,8 @@
     if (reviveBtn) reviveBtn.addEventListener('click', revive);
     if (giveUpBtn) giveUpBtn.addEventListener('click', settle);
 
+    loadBlur();             // 占位图是内联的，尽早开始解码（解码完会重画预览，不闪圆水果）
     reset();
-    loadBlur();             // 占位图是内联的，几乎立刻可用
     loadSprites();          // 开局必用的 v1–v6 立即拉，到位后自动重画预览
     /* v7 以上等 load 事件之后再趁空闲补：不占关键路径，也不会把 load 事件一起拖慢
        （在 load 之前创建的图片会让 load 一直等它们加载完）。 */
