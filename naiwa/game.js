@@ -58,35 +58,35 @@
   const SQUASH_DECAY     = 9;     // 挤压回弹速度
   const SQUASH_MAX       = 0.30;  // 最大挤压变形
 
-  /* 水果链：索引越大越大
-     file : assets/fruits/ 下的贴图（由 tools/normalize_assets.py 统一生成）
+  /* 奶蛙链：索引越大越大
+     file : assets/naiwa/ 下的贴图（由 tools/normalize_assets.py 统一生成）
      c1/c2: 贴图缺失时的程序化水果配色
      pc1/pc2: 粒子/汁水的颜色（取自贴图主体平均色） */
   const ASSET_FILL = 0.92;   // 贴图里主体占画布长边的比例，与生成脚本保持一致
 
   const FRUITS = [
     { name: '奶蛙 v1',   r: 17,  c1: '#c084f5', c2: '#7a3fb0', line: 'rgba(74,26,120,.35)',
-      file: 'assets/fruits/01-grape.webp',     pc1: '#e9c466', pc2: '#b8903a' },
+      file: 'assets/naiwa/naiwa-v1.webp',   pc1: '#e9c466', pc2: '#b8903a' },
     { name: '奶蛙 v2',   r: 23,  c1: '#ff8a99', c2: '#c62346', line: 'rgba(120,10,40,.35)',
-      file: 'assets/fruits/02-cherry.webp',    pc1: '#ffe684', pc2: '#d8b44f' },
+      file: 'assets/naiwa/naiwa-v2.webp',   pc1: '#ffe684', pc2: '#d8b44f' },
     { name: '奶蛙 v3',   r: 31,  c1: '#ffc06a', c2: '#e0741a', line: 'rgba(140,62,0,.32)',
-      file: 'assets/fruits/03-orange.webp',    pc1: '#fdd865', pc2: '#cfa63f' },
+      file: 'assets/naiwa/naiwa-v3.webp',   pc1: '#fdd865', pc2: '#cfa63f' },
     { name: '奶蛙 v4',   r: 39,  c1: '#fff285', c2: '#e0b000', line: 'rgba(140,110,0,.32)',
-      file: 'assets/fruits/04-lemon.webp',     pc1: '#f6cd63', pc2: '#c9a040' },
+      file: 'assets/naiwa/naiwa-v4.webp',   pc1: '#f6cd63', pc2: '#c9a040' },
     { name: '奶蛙 v5', r: 48,  c1: '#b9e05a', c2: '#5d8c1c', line: 'rgba(60,90,10,.32)',
-      file: 'assets/fruits/05-kiwi.webp',      pc1: '#c4a559', pc2: '#94793c' },
+      file: 'assets/naiwa/naiwa-v5.webp',   pc1: '#c4a559', pc2: '#94793c' },
     { name: '奶蛙 v6',   r: 58,  c1: '#ff8a66', c2: '#c62f28', line: 'rgba(120,20,10,.32)',
-      file: 'assets/fruits/06-tomato.webp',    pc1: '#fbd75a', pc2: '#cba63c' },
+      file: 'assets/naiwa/naiwa-v6.webp',   pc1: '#fbd75a', pc2: '#cba63c' },
     { name: '奶蛙 v7',   r: 69,  c1: '#ffd0d0', c2: '#ea7f93', line: 'rgba(160,60,80,.3)',
-      file: 'assets/fruits/07-peach.webp',     pc1: '#f7c45a', pc2: '#c99a3e' },
+      file: 'assets/naiwa/naiwa-v7.webp',   pc1: '#f7c45a', pc2: '#c99a3e' },
     { name: '奶蛙 v8',   r: 81,  c1: '#ffe07a', c2: '#c88a12', line: 'rgba(130,80,0,.32)',
-      file: 'assets/fruits/08-pineapple.webp', pc1: '#ffd37b', pc2: '#d1a252' },
+      file: 'assets/naiwa/naiwa-v8.webp',   pc1: '#ffd37b', pc2: '#d1a252' },
     { name: '奶蛙 v9',   r: 94,  c1: '#f0e2c6', c2: '#9b7b4f', line: 'rgba(90,64,32,.35)',
-      file: 'assets/fruits/09-coconut.webp',   pc1: '#ffd771', pc2: '#d3a94e' },
+      file: 'assets/naiwa/naiwa-v9.webp',   pc1: '#ffd771', pc2: '#d3a94e' },
     { name: '奶蛙 v10', r: 108, c1: '#ff9d78', c2: '#c23a2c', line: 'rgba(120,24,16,.32)',
-      file: 'assets/fruits/10-halfmelon.webp', pc1: '#ccab68', pc2: '#9c8047' },
+      file: 'assets/naiwa/naiwa-v10.webp',  pc1: '#ccab68', pc2: '#9c8047' },
     { name: '神奶蛙', r: 124, c1: '#7ce878', c2: '#1c8a33', line: 'rgba(12,70,24,.4)',
-      file: 'assets/fruits/11-watermelon.webp', pc1: '#eece9b', pc2: '#c0a271' }
+      file: 'assets/naiwa/naiwa-god.webp',  pc1: '#eece9b', pc2: '#c0a271' }
   ];
 
   /* 合成出 tier 的得分（三角数） */
@@ -547,7 +547,7 @@
 
   /* ---------------------------------------------------------
    *  碰撞形状（按图片轮廓生成，不是圆形）
-   *  assets/fruits/parts.js 由 tools/build_parts.py 从贴图的 alpha 轮廓算出：
+   *  assets/naiwa/parts.js 由 tools/build_parts.py 从贴图的 alpha 轮廓算出：
    *  parts = [[ox, oy, s], ...] 单位是「以 r 为 1」，rb = 碰撞包围圆半径。
    *  没有数据时退化成单个半径 r 的圆，和老版本行为一致。
    * ------------------------------------------------------- */
@@ -2374,7 +2374,7 @@
 
     /* —— 兜底一：贴图还没到位时，先画一张极模糊的同形状缩略图 ——
        观感是「图正在慢慢变清晰」，而不是「图挂了」看到一堆卡通脸。
-       这张缩略图是内联的 data URL（assets/fruits/blur.js，约 8KB），不走网络。 */
+       这张缩略图是内联的 data URL（assets/naiwa/blur.js，约 8KB），不走网络。 */
     if (blurImg && blurCfg && blurCfg.cols > 0) {
       const idx = tier < blurCfg.cols ? tier : blurCfg.cols - 1;
       const box = (r * 2) / ASSET_FILL;
