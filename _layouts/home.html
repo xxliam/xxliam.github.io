@@ -38,7 +38,8 @@ layout: main
                 <p class="description">{{ featured.subtitle }}</p>
                 <div class="buttons">
                     {% if featured.game_url %}
-                    <a href="{{ featured.game_url | prepend: site.baseurl }}" role="button" class="button button-game">
+                    {% if featured.game_url contains '://' %}{% assign game_href = featured.game_url %}{% else %}{% assign game_href = featured.game_url | prepend: site.baseurl %}{% endif %}
+                    <a href="{{ game_href }}" role="button" class="button button-game">
                         <span>🎮 进入游戏</span>
                     </a>
                     {% endif %}

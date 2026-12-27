@@ -14,7 +14,7 @@ tags:
   - 小游戏
   - 肉鸽
   - 卡牌
-game_url: /naiwa/
+game_url: https://naiwagame.cc.cd/
 pin: true
 author: xxliam
 ---
@@ -164,19 +164,19 @@ author: xxliam
 
 这个游戏的原作是 [YHSome](https://github.com/YHSome) 的 [《合成大奶娃》（BigNaiWa）](https://github.com/YHSome/BigNaiWa)，原作在线玩：[yhsome.github.io/BigNaiWa/](https://yhsome.github.io/BigNaiWa/)。物理引擎（PBD）、按贴图轮廓生成的碰撞箱都是原作者手写的，零依赖、零构建。
 
-我把原作搬到了小站的 `/naiwa/` 下，并做了一系列改编：
+我把原作搬到了自己的独立站点 [naiwagame.cc.cd](https://naiwagame.cc.cd/) 上，并做了一系列改编：
 
 - 等级名称改为 **奶蛙 v1 ～ v10 + 神奶蛙**
 - **新增肉鸽机制**：分数到线三选一、42 张增强卡牌、重抽 / 封禁 / 跳过 +80 分、每局从零、结算展示本局增强
 - **新增战斗机制**：连击、必杀能量与「奶蛙风暴」、炸弹奶蛙、金奶蛙、暴击与护盾
 - 移除了赞助二维码和原来的在线排行榜，把排行榜弹窗换成了「作者简介」
 - 把原来的静音开关改成「设置」按钮，音量用滑条调节
-- 适配了站内路径与静态资源，部署在 GitHub Pages
+- 适配了独立站点的路径与静态资源：源码托管在 GitHub，站点部署在 Cloudflare 边缘节点
 
 这个改编版仅供学习娱乐使用，原作及素材版权归原作者所有。喜欢的话可以去给原作者点个 star。
 
 ## 来玩吧
 
-- 在线游玩：[xxliam.github.io/naiwa/](https://xxliam.github.io/naiwa/)
+- 在线游玩：[naiwagame.cc.cd](https://naiwagame.cc.cd/)
 - 原作仓库：[github.com/YHSome/BigNaiWa](https://github.com/YHSome/BigNaiWa)
 - 原作者博客：[yhsome.github.io](https://yhsome.github.io/)

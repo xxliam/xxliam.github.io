@@ -9,8 +9,9 @@
         <section class="post {% if site.two_columns_layout %}two-columns{% else %}one-column{% endif %}">
             <article role="article" class="post-content">
                 {% if page.game_url %}
+                {% if page.game_url contains '://' %}{% assign game_href = page.game_url %}{% else %}{% assign game_href = page.game_url | prepend: site.baseurl %}{% endif %}
                 <div class="post-game-entry">
-                    <a class="game-entry-btn" href="{{ page.game_url | prepend: site.baseurl }}" role="button">
+                    <a class="game-entry-btn" href="{{ game_href }}" role="button">
                         <span class="game-entry-ico" aria-hidden="true">🎮</span>
                         <span class="game-entry-text">
                             <strong>进入游戏：合成大奶娃</strong>
