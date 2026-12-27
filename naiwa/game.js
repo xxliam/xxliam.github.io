@@ -28,6 +28,7 @@
   const REST_SPEED2 = REST_SPEED * REST_SPEED;
 
   const MAX_TIER  = 10;      // 最大那只（神奶蛙）的索引
+  const LAUGH_TIER = 9;      // 奶蛙 v10 的索引：合成出它时播放专属笑声（assets/audio/v10-laugh.*）
   const MAX_BONUS = 500;     // 两只神奶蛙相撞的奖励分
                              // （原来是 100 —— 合出全游戏最难的东西只给 100 分，太寒酸；
                              //  而且它同时清掉两块最大的水果、相当于救一条命，值这个价）
@@ -215,6 +216,8 @@
   const Sound = {
     ctx: null,
     master: null,
+    v10Audio: null,       /* <audio id="v10Audio">：合成出奶蛙 v10 的专属笑声 */
+    v10Primed: false,     /* iOS 是否已在用户手势里解锁过它 */
     volume: (() => {
       const raw = localStorage.getItem(VOLUME_KEY);
       if (raw !== null) {
@@ -245,10 +248,57 @@
 
     setVolume(v) {
       this.volume = Math.max(0, Math.min(1, v));
+      if (this.v10Audio) this.v10Audio.volume = this.volume;
       const c = this.ctx;
       if (!c) return;
       const g = this.masterGain(c);
       g.gain.setTargetAtTime(this.volume, c.currentTime, 0.01);
+    },
+
+    /* —— 奶蛙 v10 专属音效（assets/audio/v10-laugh.*，奶龙捧腹大笑）——
+       普通音效是 WebAudio 合成的，这段是真实录音，所以单独走一个 <audio>：
+       · 音量跟随设置里的主音量（滑条拖动时实时同步）；
+       · iOS Safari 要求音频至少在一次用户手势里 play() 过，之后脚本才允许播放，
+         所以首次触摸时先静音 play() 再暂停（primeV10）完成解锁，不发声；
+       · 连续合出 v10 时从头再放。 */
+    v10El() {
+      if (this.v10Audio && this.v10Audio.isConnected) return this.v10Audio;
+      this.v10Audio = document.getElementById('v10Audio');
+      return this.v10Audio;
+    },
+
+    primeV10() {
+      const el = this.v10El();
+      if (!el || this.v10Primed) return;
+      try {
+        el.muted = true;
+        const p = el.play();
+        const done = () => {
+          try { el.pause(); el.currentTime = 0; } catch (e) { /* 忽略 */ }
+          el.muted = false;
+          this.v10Primed = true;
+        };
+        if (p && p.then) p.then(done, () => { el.muted = false; });
+        else done();
+      } catch (e) { el.muted = false; }
+    },
+
+    v10() {
+      if (this.volume <= 0) return;
+      const el = this.v10El();
+      if (!el) return;
+      try {
+        el.volume = this.volume;
+        el.currentTime = 0;
+        const p = el.play();
+        if (p && p.catch) p.catch(() => { /* 被自动播放策略拦截时静默失败，不影响游戏 */ });
+      } catch (e) { /* 忽略 */ }
+    },
+
+    stopV10() {
+      const el = this.v10Audio;
+      if (!el || el.paused) return;
+      try { el.pause(); el.currentTime = 0; } catch (e) { /* 忽略 */ }
     },
 
     tone(freq, freq2, dur, vol, type) {
@@ -815,6 +865,7 @@
           burst(mx, my, 4, 16, 300);
         }
         Sound.merge(nt, state.combo);
+        if (nt === LAUGH_TIER) Sound.v10();   /* 合成出奶蛙 v10：来一段奶龙捧腹大笑 */
         haptic(6 + nt);
         if (crit) {
           state.shake = Math.max(state.shake, 0.85);
@@ -1494,6 +1545,7 @@
       state.balls.push(nb);
       burst(b.x, b.y, nt, 14, 230);
       Sound.merge(nt);
+      if (nt === LAUGH_TIER) Sound.v10();   /* 卡牌把奶蛙升到 v10 也算「出 v10」 */
       count++;
     }
     if (count) state.flash = Math.max(state.flash, 0.7);
@@ -2155,6 +2207,7 @@
   }
 
   function reset() {
+    Sound.stopV10();          /* 重开时掐掉还没笑完的 v10 音效 */
     state.balls.length = 0;
     state.particles.length = 0;
     state.floats.length = 0;
@@ -2768,6 +2821,9 @@
   /* 触屏是「拖动瞄准、松手投放」——手指不会挡住落点，也方便微调；
      鼠标保持「移动瞄准、按下即投」的桌面手感。 */
   let touchAiming = false;
+
+  /* 首次触摸 / 点击就在用户手势里解锁 v10 专属音效（iOS Safari 必需），静音播一下再暂停 */
+  window.addEventListener('pointerdown', () => Sound.primeV10(), { capture: true, passive: true });
 
   stage.addEventListener('pointermove', (e) => {
     if (state.over || state.paused) return;
