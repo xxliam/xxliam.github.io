@@ -99,6 +99,7 @@
   const BEST_KEY = 'danaiwa.best.v1';
   const MUTE_KEY = 'danaiwa.mute.v1';       /* 旧版静音开关，仅用于兼容读取 */
   const VOLUME_KEY = 'danaiwa.volume.v1';   /* 音效音量 0–1 */
+  const DEFAULT_VOLUME = 0.8;               /* 默认音量（首次进站 / 没拖过滑条时） */
 
   /* ---------------------------------------------------------
    *  DOM
@@ -225,7 +226,7 @@
         if (isFinite(n)) return Math.max(0, Math.min(1, n));
       }
       /* 兼容旧版静音开关：之前静音的用户升级后默认音量为 0，可拖滑条恢复 */
-      return localStorage.getItem(MUTE_KEY) === '1' ? 0 : 1;
+      return localStorage.getItem(MUTE_KEY) === '1' ? 0 : DEFAULT_VOLUME;
     })(),
 
     ensure() {
