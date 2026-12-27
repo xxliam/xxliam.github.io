@@ -9,7 +9,16 @@
   const modal = $('aboutModal');
   if (!modal) return;
 
+  /* 头像不在开站时下载（两张 160px WebP 合计约 8 KB）：第一次打开弹窗才把 data-src 换成 src */
+  function hydrateAvatars() {
+    modal.querySelectorAll('img[data-src]').forEach((img) => {
+      img.src = img.getAttribute('data-src');
+      img.removeAttribute('data-src');
+    });
+  }
+
   function open() {
+    hydrateAvatars();
     modal.classList.add('show');
     modal.setAttribute('aria-hidden', 'false');
   }

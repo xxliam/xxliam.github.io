@@ -220,6 +220,7 @@
     v10Buffer: null,      /* 解码后的 v10 笑声（AudioBuffer），只通过 WebAudio 播放 */
     v10Loading: null,     /* 正在加载 / 解码的 Promise，避免重复请求 */
     v10Src: null,         /* 正在播放的 AudioBufferSourceNode（重开 / 切后台时停掉） */
+    v10Queued: false,     /* 解码还没完成就合出了 v10：解码完成后补放一次 */
     volume: (() => {
       const raw = localStorage.getItem(VOLUME_KEY);
       if (raw !== null) {
@@ -235,7 +236,6 @@
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
       try { this.ctx = new AC(); } catch (e) { this.ctx = null; }
-      if (this.ctx) this.loadV10();   /* 顺手把 v10 笑声预加载并解码，合成出 v10 时零延迟播放 */
       return this.ctx;
     },
 
@@ -288,8 +288,10 @@
       };
       this.v10Loading = tryLoad(0).then((buf) => {
         this.v10Loading = null;
-        if (buf) this.v10Buffer = buf;
-      }, () => { this.v10Loading = null; });
+        if (!buf) { this.v10Queued = false; return; }
+        this.v10Buffer = buf;
+        if (this.v10Queued) { this.v10Queued = false; this.v10(); }   /* 解码完成前就合出了 v10：补放 */
+      }, () => { this.v10Loading = null; this.v10Queued = false; });
     },
 
     v10() {
@@ -297,7 +299,7 @@
       const c = this.ensure();
       if (!c) return;
       if (c.state === 'suspended') c.resume();
-      if (!this.v10Buffer) { this.loadV10(); return; }   /* 还没解码好就只留普通合成音，下次再试 */
+      if (!this.v10Buffer) { this.v10Queued = true; this.loadV10(); return; }   /* 还没解码好：解码完成后补放一次 */
       try {
         if (this.v10Src) { try { this.v10Src.stop(); } catch (e) { /* 已结束 */ } }
         const src = c.createBufferSource();
@@ -310,6 +312,7 @@
     },
 
     stopV10() {
+      this.v10Queued = false;
       const src = this.v10Src;
       if (!src) return;
       this.v10Src = null;
@@ -548,6 +551,7 @@
   }
 
   function makeBall(x, y, tier, vx, vy) {
+    loadSprite(tier);          /* 分级加载：真出现这个等级就立刻补拉它的贴图（已加载 / 在拉则无操作） */
     const r = FRUITS[tier].r;
     const m = r * r;
     const sh = shapeOf(tier);
@@ -881,6 +885,7 @@
         }
         Sound.merge(nt, state.combo);
         if (nt === LAUGH_TIER) Sound.v10();   /* 合成出奶蛙 v10：来一段奶龙捧腹大笑 */
+        else if (nt >= 7) scheduleV10Load();  /* 已到 v8 / v9：离 v10 只差一两步，提前把笑声下下来 */
         haptic(6 + nt);
         if (crit) {
           state.shake = Math.max(state.shake, 0.85);
@@ -1561,6 +1566,7 @@
       burst(b.x, b.y, nt, 14, 230);
       Sound.merge(nt);
       if (nt === LAUGH_TIER) Sound.v10();   /* 卡牌把奶蛙升到 v10 也算「出 v10」 */
+      else if (nt >= 7) scheduleV10Load();
       count++;
     }
     if (count) state.flash = Math.max(state.flash, 0.7);
@@ -2837,12 +2843,24 @@
      鼠标保持「移动瞄准、按下即投」的桌面手感。 */
   let touchAiming = false;
 
-  /* 首次触摸 / 点击：在用户手势里恢复 AudioContext（iOS Safari 要求），并确保 v10 笑声开始预加载 */
+  /* v10 笑声（148 KB + 解码）不占首屏：等用户真正开始玩之后、浏览器空闲时再下载解码。
+     首次交互只负责恢复 AudioContext（iOS Safari 要求）并把加载排进空闲队列。 */
+  let v10Deferred = false;
+  function scheduleV10Load() {
+    if (v10Deferred || Sound.v10Buffer || Sound.v10Loading) return;
+    v10Deferred = true;
+    const run = () => Sound.loadV10();
+    if (window.requestIdleCallback) window.requestIdleCallback(run, { timeout: 3000 });
+    else setTimeout(run, 1200);
+  }
+
   window.addEventListener('pointerdown', () => {
     const c = Sound.ensure();
     if (c && c.state === 'suspended') c.resume();
-    Sound.loadV10();
+    scheduleV10Load();
   }, { capture: true, passive: true });
+  /* 纯键盘玩家：第一次按键也排上（键盘本身是合法手势，tone() 里会 resume） */
+  window.addEventListener('keydown', () => scheduleV10Load(), { passive: true });
 
   /* 切后台 / 离开页面（含 bfcache 返回）时停掉还没笑完的 v10 笑声，避免回来时接着响 */
   window.addEventListener('pagehide', () => Sound.stopV10());
@@ -2994,41 +3012,60 @@
     im.src = blurCfg.src;
   }
 
+  /* 贴图分级加载：
+       · 开局只拉 v1–v6（索引 0–5：初始只会落 v1–v5，头几步合成的上限是 v6）；
+       · 首帧之后趁浏览器空闲，再按等级从低到高补拉 v7–v9、v10 / 神奶蛙；
+       · 真出现还没到位的等级时，makeBall 会立刻补拉那一张。 */
+  function loadSprite(tier) {
+    const f = FRUITS[tier];
+    if (!f || !f.file || f.img || f.pending || f.failed) return;
+    f.pending = true;
+    f.tries = (f.tries || 0) + 1;
+    const attempt = f.tries;
+    const img = new Image();
+    img.onload = () => {
+      const ready = () => {
+        f.pending = false;
+        f.img = img;
+        refreshPreviews();
+      };
+      if (img.decode) img.decode().then(ready, ready);
+      else ready();
+    };
+    img.onerror = () => {
+      if (attempt < SPRITE_RETRY) {
+        /* 退避 + 抖动，避免一批图同时重试又同时失败；等待期间仍占位，防止重复发起 */
+        const wait = 600 * Math.pow(2.4, attempt - 1) + Math.random() * 300;
+        setTimeout(() => { f.pending = false; loadSprite(tier); }, wait);
+        return;
+      }
+      f.pending = false;
+      f.failed = true;               /* 重试耗尽：以后不再为这张图发请求，直接用程序化水果兜底 */
+      if (window.console) console.warn('[danaiwa] 素材载入失败，已回退为程序化水果：' + f.file);
+      refreshPreviews();
+    };
+    /* 重试时换一个带参地址，绕开浏览器对上次失败结果的缓存 */
+    img.src = attempt > 1 ? (f.file + '?retry=' + attempt) : f.file;
+  }
+
   function loadSprites() {
-    let left = 0;
+    for (let t = 0; t <= 5; t++) loadSprite(t);   /* v1–v6：开局就位 */
+  }
 
-    function fetchOne(f, attempt) {
-      const img = new Image();
-      img.onload = () => {
-        const ready = () => {
-          f.img = img;
-          if (--left === 0) refreshPreviews();
-        };
-        if (img.decode) img.decode().then(ready, ready);
-        else ready();
-      };
-      img.onerror = () => {
-        if (attempt < SPRITE_RETRY) {
-          /* 退避 + 抖动，避免一批图同时重试又同时失败 */
-          const wait = 600 * Math.pow(2.4, attempt - 1) + Math.random() * 300;
-          setTimeout(() => fetchOne(f, attempt + 1), wait);
-          return;
-        }
-        left--;
-        if (window.console) console.warn('[danaiwa] 素材载入失败，已回退为程序化水果：' + f.file);
-        if (left === 0) refreshPreviews();
-      };
-      /* 重试时换一个带参地址，绕开浏览器对上次失败结果的缓存 */
-      img.src = attempt > 1 ? (f.file + '?retry=' + attempt) : f.file;
-    }
-
-    for (let i = 0; i < FRUITS.length; i++) {
-      const f = FRUITS[i];
-      if (!f.file) continue;
-      left++;
-      fetchOne(f, 1);
-    }
-    return left;
+  /* 空闲时把剩下的贴图补完：v7–v9 先来，v10 / 神奶蛙最大放最后。
+     用 requestIdleCallback（不支持就 setTimeout），不跟首帧和首次交互抢带宽。 */
+  function loadRestSprites() {
+    const idle = window.requestIdleCallback
+      ? (fn) => window.requestIdleCallback(fn, { timeout: 2000 })
+      : (fn) => setTimeout(fn, 250);
+    const rest = [6, 7, 8, 9, 10];
+    let i = 0;
+    const next = () => {
+      if (i >= rest.length) return;
+      loadSprite(rest[i++]);
+      idle(next);
+    };
+    idle(next);
   }
 
   function refreshPreviews() {
@@ -3056,7 +3093,11 @@
 
     reset();
     loadBlur();             // 占位图是内联的，几乎立刻可用
-    loadSprites();          // 贴图异步到位，到了会自动重画预览
+    loadSprites();          // 开局必用的 v1–v6 立即拉，到位后自动重画预览
+    /* v7 以上等 load 事件之后再趁空闲补：不占关键路径，也不会把 load 事件一起拖慢
+       （在 load 之前创建的图片会让 load 一直等它们加载完）。 */
+    if (document.readyState === 'complete') loadRestSprites();
+    else window.addEventListener('load', () => loadRestSprites(), { once: true });
     requestAnimationFrame((t) => { last = t; requestAnimationFrame(frame); });
   }
 
