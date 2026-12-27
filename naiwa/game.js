@@ -211,14 +211,15 @@
   }
 
   /* ---------------------------------------------------------
-   *  音效（WebAudio，无外部资源）
+   *  音效（WebAudio；v10 笑声是外部录音，fetch + decodeAudioData 后走同一套 WebAudio）
    * ------------------------------------------------------- */
 
   const Sound = {
     ctx: null,
     master: null,
-    v10Audio: null,       /* <audio id="v10Audio">：合成出奶蛙 v10 的专属笑声 */
-    v10Primed: false,     /* iOS 是否已在用户手势里解锁过它 */
+    v10Buffer: null,      /* 解码后的 v10 笑声（AudioBuffer），只通过 WebAudio 播放 */
+    v10Loading: null,     /* 正在加载 / 解码的 Promise，避免重复请求 */
+    v10Src: null,         /* 正在播放的 AudioBufferSourceNode（重开 / 切后台时停掉） */
     volume: (() => {
       const raw = localStorage.getItem(VOLUME_KEY);
       if (raw !== null) {
@@ -234,6 +235,7 @@
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
       try { this.ctx = new AC(); } catch (e) { this.ctx = null; }
+      if (this.ctx) this.loadV10();   /* 顺手把 v10 笑声预加载并解码，合成出 v10 时零延迟播放 */
       return this.ctx;
     },
 
@@ -249,7 +251,6 @@
 
     setVolume(v) {
       this.volume = Math.max(0, Math.min(1, v));
-      if (this.v10Audio) this.v10Audio.volume = this.volume;
       const c = this.ctx;
       if (!c) return;
       const g = this.masterGain(c);
@@ -257,49 +258,62 @@
     },
 
     /* —— 奶蛙 v10 专属音效（assets/audio/v10-laugh.*，奶龙捧腹大笑）——
-       普通音效是 WebAudio 合成的，这段是真实录音，所以单独走一个 <audio>：
-       · 音量跟随设置里的主音量（滑条拖动时实时同步）；
-       · iOS Safari 要求音频至少在一次用户手势里 play() 过，之后脚本才允许播放，
-         所以首次触摸时先静音 play() 再暂停（primeV10）完成解锁，不发声；
-       · 连续合出 v10 时从头再放。 */
-    v10El() {
-      if (this.v10Audio && this.v10Audio.isConnected) return this.v10Audio;
-      this.v10Audio = document.getElementById('v10Audio');
-      return this.v10Audio;
-    },
-
-    primeV10() {
-      const el = this.v10El();
-      if (!el || this.v10Primed) return;
-      try {
-        el.muted = true;
-        const p = el.play();
-        const done = () => {
-          try { el.pause(); el.currentTime = 0; } catch (e) { /* 忽略 */ }
-          el.muted = false;
-          this.v10Primed = true;
-        };
-        if (p && p.then) p.then(done, () => { el.muted = false; });
-        else done();
-      } catch (e) { el.muted = false; }
+       不用 <audio>，而是把录音 fetch 下来 decodeAudioData 成 AudioBuffer，合成出 v10 时
+       才新建一个 AudioBufferSourceNode 送进 masterGain。原因：iOS Safari 下用「静音
+       play() → 暂停 → 解除静音」解锁 <audio> 时，play() 的 promise 要等解码管线真正起播
+       才 resolve，慢设备（如 iPhone 11）上回调会晚几百毫秒，暂停/解除静音的时机对不上，
+       就会在解锁那一瞬间漏出声音，或暂停没生效、过一会儿自己响起来。
+       走 WebAudio 则完全不存在隐藏播放：不合成出 v10 就不会有任何声音，音量也天然跟着
+       masterGain（设置里的主音量）走。 */
+    loadV10() {
+      if (this.v10Buffer || this.v10Loading) return;
+      const c = this.ctx;
+      if (!c || typeof fetch !== 'function') return;
+      const urls = ['assets/audio/v10-laugh.m4a', 'assets/audio/v10-laugh.mp3'];
+      const decode = (ab) => new Promise((resolve, reject) => {
+        let settled = false;
+        const ok = (b) => { if (!settled) { settled = true; resolve(b); } };
+        const bad = (e) => { if (!settled) { settled = true; reject(e); } };
+        try {
+          const p = c.decodeAudioData(ab, ok, bad);
+          if (p && typeof p.then === 'function') p.then(ok, bad);
+        } catch (e) { bad(e); }
+      });
+      const tryLoad = (i) => {
+        if (i >= urls.length) return Promise.resolve(null);
+        return fetch(urls[i])
+          .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+          .then(decode)
+          .catch(() => tryLoad(i + 1));
+      };
+      this.v10Loading = tryLoad(0).then((buf) => {
+        this.v10Loading = null;
+        if (buf) this.v10Buffer = buf;
+      }, () => { this.v10Loading = null; });
     },
 
     v10() {
       if (this.volume <= 0) return;
-      const el = this.v10El();
-      if (!el) return;
+      const c = this.ensure();
+      if (!c) return;
+      if (c.state === 'suspended') c.resume();
+      if (!this.v10Buffer) { this.loadV10(); return; }   /* 还没解码好就只留普通合成音，下次再试 */
       try {
-        el.volume = this.volume;
-        el.currentTime = 0;
-        const p = el.play();
-        if (p && p.catch) p.catch(() => { /* 被自动播放策略拦截时静默失败，不影响游戏 */ });
+        if (this.v10Src) { try { this.v10Src.stop(); } catch (e) { /* 已结束 */ } }
+        const src = c.createBufferSource();
+        src.buffer = this.v10Buffer;
+        src.connect(this.masterGain(c));
+        src.onended = () => { if (this.v10Src === src) this.v10Src = null; };
+        src.start(0);
+        this.v10Src = src;
       } catch (e) { /* 忽略 */ }
     },
 
     stopV10() {
-      const el = this.v10Audio;
-      if (!el || el.paused) return;
-      try { el.pause(); el.currentTime = 0; } catch (e) { /* 忽略 */ }
+      const src = this.v10Src;
+      if (!src) return;
+      this.v10Src = null;
+      try { src.stop(); } catch (e) { /* 已结束 */ }
     },
 
     tone(freq, freq2, dur, vol, type) {
@@ -2823,8 +2837,16 @@
      鼠标保持「移动瞄准、按下即投」的桌面手感。 */
   let touchAiming = false;
 
-  /* 首次触摸 / 点击就在用户手势里解锁 v10 专属音效（iOS Safari 必需），静音播一下再暂停 */
-  window.addEventListener('pointerdown', () => Sound.primeV10(), { capture: true, passive: true });
+  /* 首次触摸 / 点击：在用户手势里恢复 AudioContext（iOS Safari 要求），并确保 v10 笑声开始预加载 */
+  window.addEventListener('pointerdown', () => {
+    const c = Sound.ensure();
+    if (c && c.state === 'suspended') c.resume();
+    Sound.loadV10();
+  }, { capture: true, passive: true });
+
+  /* 切后台 / 离开页面（含 bfcache 返回）时停掉还没笑完的 v10 笑声，避免回来时接着响 */
+  window.addEventListener('pagehide', () => Sound.stopV10());
+  document.addEventListener('visibilitychange', () => { if (document.hidden) Sound.stopV10(); });
 
   stage.addEventListener('pointermove', (e) => {
     if (state.over || state.paused) return;
