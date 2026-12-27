@@ -221,6 +221,7 @@
     v10Loading: null,     /* 正在加载 / 解码的 Promise，避免重复请求 */
     v10Src: null,         /* 正在播放的 AudioBufferSourceNode（重开 / 切后台时停掉） */
     v10Queued: false,     /* 解码还没完成就合出了 v10：解码完成后补放一次 */
+    unlocked: false,      /* 是否已用静音 buffer 完成过 iOS 首次音频解锁 */
     volume: (() => {
       const raw = localStorage.getItem(VOLUME_KEY);
       if (raw !== null) {
@@ -237,6 +238,30 @@
       if (!AC) return null;
       try { this.ctx = new AC(); } catch (e) { this.ctx = null; }
       return this.ctx;
+    },
+
+    /* 音频解锁（iOS Safari / 移动端浏览器）：AudioContext 在页面加载时创建会处于 suspended，
+       必须在「真实用户手势」的事件处理里 resume() 才算数。iOS Safari 对 PointerEvent
+       （pointerdown / pointerup）不一定认作手势，但 touchstart / touchend / click / keydown
+       一定认。解锁时顺带播一帧静音 buffer，把 iOS 的音频通道彻底打开 —— 之后即使没有任何点击，
+       脚本自己在合成瞬间触发的音效也能出声。修复：首次打开页面合成没声音，要点一下设置才响。 */
+    unlock() {
+      const c = this.ensure();
+      if (!c) return;
+      if (c.state !== 'running' && c.resume) {
+        try {
+          const p = c.resume();
+          if (p && p.catch) p.catch(() => {});
+        } catch (e) { /* 忽略 */ }
+      }
+      if (this.unlocked) return;
+      try {
+        const src = c.createBufferSource();
+        src.buffer = c.createBuffer(1, 1, 22050);
+        src.connect(c.destination);
+        src.start(0);
+        this.unlocked = true;
+      } catch (e) { /* 忽略 */ }
     },
 
     /* 主音量节点：所有音效先汇到这里，再到扬声器 */
@@ -298,7 +323,7 @@
       if (this.volume <= 0) return;
       const c = this.ensure();
       if (!c) return;
-      if (c.state === 'suspended') c.resume();
+      this.unlock();
       if (!this.v10Buffer) { this.v10Queued = true; this.loadV10(); return; }   /* 还没解码好：解码完成后补放一次 */
       try {
         if (this.v10Src) { try { this.v10Src.stop(); } catch (e) { /* 已结束 */ } }
@@ -321,9 +346,9 @@
 
     tone(freq, freq2, dur, vol, type) {
       if (this.volume <= 0) return;
-      const c = this.ensure();
+      this.unlock();                 /* 确保 AudioContext 已恢复（iOS 首次需要在手势里 resume） */
+      const c = this.ctx;
       if (!c) return;
-      if (c.state === 'suspended') c.resume();
       const t = c.currentTime;
       const osc = c.createOscillator();
       const gain = c.createGain();
@@ -2854,13 +2879,16 @@
     else setTimeout(run, 1200);
   }
 
-  window.addEventListener('pointerdown', () => {
-    const c = Sound.ensure();
-    if (c && c.state === 'suspended') c.resume();
-    scheduleV10Load();
-  }, { capture: true, passive: true });
-  /* 纯键盘玩家：第一次按键也排上（键盘本身是合法手势，tone() 里会 resume） */
-  window.addEventListener('keydown', () => scheduleV10Load(), { passive: true });
+  /* 首次交互解锁音频：iOS Safari 只认 touchstart / touchend / click / keydown 这些事件里的
+     resume()，pointerdown / pointerup 不一定算用户手势。而棋盘只收 pointer 事件、不产生 click，
+     点按钮才会 —— 所以以前要「点一下设置」音频才会响。这里把所有手势事件都挂上：
+     touchstart 一到就 resume + 播一帧静音 buffer，手指松开落球（pointerup）时上下文已经 running。 */
+  ['pointerdown', 'touchstart', 'touchend', 'click', 'keydown'].forEach((type) => {
+    window.addEventListener(type, () => {
+      Sound.unlock();
+      scheduleV10Load();
+    }, { capture: true, passive: true });
+  });
 
   /* 切后台 / 离开页面（含 bfcache 返回）时停掉还没笑完的 v10 笑声，避免回来时接着响 */
   window.addEventListener('pagehide', () => Sound.stopV10());
