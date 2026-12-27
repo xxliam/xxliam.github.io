@@ -12,7 +12,7 @@
 <!-- ↓ Monetag 站点验证：把后台给的 meta 标签粘在下面这一行 ↓ -->
 
 <title>合成大奶娃</title>
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
 
@@ -258,11 +258,29 @@
   </div>
 </div>
 
+<!-- ===== 旧版本提示弹窗：每次打开页面自动弹出，可关闭 ===== -->
+<div class="modal show" id="legacyModal" aria-hidden="false" role="dialog" aria-labelledby="legacyTitle">
+  <div class="modal-card legacy-card">
+    <header class="modal-head">
+      <h2 id="legacyTitle">📦 旧版本提示</h2>
+      <button class="icon-btn" id="legacyClose" type="button" aria-label="关闭">✕</button>
+    </header>
+    <div class="legacy-body">
+      <p class="legacy-text">此版本为<strong>老版本测试版</strong></p>
+      <p class="legacy-sub">内容已停止更新，新版本功能更全、加载更快，建议前往新版本游玩。</p>
+    </div>
+    <footer class="legacy-foot">
+      <button class="btn" id="legacyStay" type="button">继续玩旧版</button>
+      <button class="btn btn-primary" id="legacyGo" type="button">🎮 前往新版本</button>
+    </footer>
+  </div>
+</div>
+
 <!-- 碰撞形状数据（按贴图轮廓自动生成，由 tools/build_parts.py 产出） -->
 <script src="assets/fruits/parts.js"></script>
 <!-- 极模糊占位图（内联 data URL，由 tools/make_blur.py 产出）：贴图没到位时先画它 -->
 <script src="assets/fruits/blur.js"></script>
-<script src="game.js?v=15"></script>
+<script src="game.js?v=16"></script>
 <!-- 作者简介 -->
 <script src="about.js?v=2"></script>
 </body>

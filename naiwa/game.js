@@ -3073,6 +3073,37 @@
   }
 
   /* ---------------------------------------------------------
+   *  旧版本提示弹窗（每次打开自动出现：HTML 里默认带 class="show"）
+   *  · 可点右上角 ✕、「继续玩旧版」、空白处或 Esc 关闭；
+   *  · 「前往新版本」按钮跳到新站点（同页跳转，避免 iOS 上被弹窗拦截）；
+   *  · 三个按钮都是普通 <button>，boot 时 setupButtonHaptics() 会自动
+   *    给它们盖上 iOS 触觉层 / Android 走点击震动委托，和游戏内按钮一致。
+   * ------------------------------------------------------- */
+  const LEGACY_NEW_URL = 'https://naiwagame.cc.cd/';
+
+  function closeLegacyNotice() {
+    const modal = document.getElementById('legacyModal');
+    if (!modal) return;
+    modal.classList.remove('show');
+    modal.setAttribute('aria-hidden', 'true');
+  }
+
+  function bindLegacyNotice() {
+    const modal = document.getElementById('legacyModal');
+    if (!modal) return;
+    const closeBtn = document.getElementById('legacyClose');
+    const stayBtn = document.getElementById('legacyStay');
+    const goBtn = document.getElementById('legacyGo');
+    if (closeBtn) closeBtn.addEventListener('click', closeLegacyNotice);
+    if (stayBtn) stayBtn.addEventListener('click', closeLegacyNotice);
+    if (goBtn) goBtn.addEventListener('click', () => { window.location.href = LEGACY_NEW_URL; });
+    modal.addEventListener('click', (e) => { if (e.target === modal) closeLegacyNotice(); });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && modal.classList.contains('show')) closeLegacyNotice();
+    });
+  }
+
+  /* ---------------------------------------------------------
    *  启动
    * ------------------------------------------------------- */
 
@@ -3085,6 +3116,7 @@
     window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 120));
 
     setupButtonHaptics();
+    bindLegacyNotice();     // 旧版提示弹窗：绑定关闭 / 前往新版本
     paintVolume();
 
     /* 越线那一屏的两个按钮 */

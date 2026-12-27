@@ -1338,6 +1338,52 @@ body {
   .ult-btn.ready { animation: none; }
 }
 
+/* ---------------- 旧版本提示弹窗 ---------------- */
+
+.modal-card.legacy-card {
+  width: min(360px, 100%);
+}
+
+.legacy-body {
+  padding: 6px 4px 2px;
+  text-align: center;
+}
+
+.legacy-text {
+  margin: 0 0 6px;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.legacy-text strong {
+  color: var(--brand-dark);
+}
+
+.legacy-sub {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+
+.legacy-foot {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.legacy-foot .btn {
+  width: 100%;
+  padding: 11px 10px;
+  text-align: center;
+}
+
+.legacy-foot .btn-primary {
+  box-shadow: 0 10px 22px rgba(229, 96, 52, .3);
+}
+
 /* ---- 封禁模式：卡牌虚线框提示点哪张封哪张 ---- */
 #cardModal.ban-mode .buff-card { border-style: dashed; }
 #cardModal.ban-mode .buff-card:hover {
