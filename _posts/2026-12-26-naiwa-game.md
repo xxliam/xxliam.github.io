@@ -1,15 +1,15 @@
 ---
 date: 2026-12-26 01:00:00
 layout: post
-title: 合成大奶娃：奶蛙肉鸽版上线，42 张增强卡牌越玩越爽
+title: 合成大奶蛙：奶蛙肉鸽版上线，42 张增强卡牌越玩越爽
 subtitle: 每局从零开始，分数到线就三选一；现在还有连击、必杀和炸弹奶蛙
-description: 小站「合成大奶娃」奶蛙肉鸽版：11 级奶蛙、自研物理、42 张增强卡牌三选一（可重抽 / 封禁 / 跳过），新增连击、必杀风暴、炸弹与金奶蛙，支持手机，点开就能玩。
+description: 小站「合成大奶蛙」奶蛙肉鸽版：11 级奶蛙、自研物理、42 张增强卡牌三选一（可重抽 / 封禁 / 跳过），新增连击、必杀风暴、炸弹与金奶蛙，支持手机，点开就能玩。
 image: https://xxliam.github.io/assets/img/uploads/naiwa-tujian.png
 optimized_image: https://xxliam.github.io/assets/img/uploads/naiwa-tujian.png
 category: life
 tags:
   - game
-  - 合成大奶娃
+  - 合成大奶蛙
   - 奶蛙
   - 小游戏
   - 肉鸽
@@ -19,7 +19,7 @@ pin: true
 author: xxliam
 ---
 
-小站多了一个可以玩的角落 —— **「合成大奶娃」**，也叫奶蛙游戏。它是一个纯前端的合成小游戏，打开网页就能玩：不用登录，不用下载，手机上也能直接上手。
+小站多了一个可以玩的角落 —— **「合成大奶蛙」**，也叫奶蛙游戏。它是一个纯前端的合成小游戏，打开网页就能玩：不用登录，不用下载，手机上也能直接上手。
 
 现在的它是 **奶蛙肉鸽版**：每局从零开始，分数到线会弹出三张增强卡牌三选一；**42 张卡牌**都带「立即生效」的效果——落球、吸走、清场、升级、加分、震屏，选中的那一刻就能在棋盘上看见。还加上了 **连击、必杀风暴、炸弹奶蛙、金奶蛙** 和一些能改写局势的新卡。
 
@@ -162,7 +162,7 @@ author: xxliam
 
 ## 关于这个改编版
 
-这个游戏的原作是 [YHSome](https://github.com/YHSome) 的 [《合成大奶娃》（BigNaiWa）](https://github.com/YHSome/BigNaiWa)，原作在线玩：[yhsome.github.io/BigNaiWa/](https://yhsome.github.io/BigNaiWa/)。物理引擎（PBD）、按贴图轮廓生成的碰撞箱都是原作者手写的，零依赖、零构建。
+这个游戏的原作是 [YHSome](https://github.com/YHSome) 的 [《合成大奶蛙》（BigNaiWa）](https://github.com/YHSome/BigNaiWa)，原作在线玩：[yhsome.github.io/BigNaiWa/](https://yhsome.github.io/BigNaiWa/)。物理引擎（PBD）、按贴图轮廓生成的碰撞箱都是原作者手写的，零依赖、零构建。
 
 我把原作搬到了自己的独立站点 [naiwagame.cc.cd](https://naiwagame.cc.cd/) 上，并做了一系列改编：
 
